@@ -67,6 +67,8 @@ export interface View {
   reports?: { round: number; text: string }[];
   outcome?: Outcome | null;
   strainChoice?: Partial<Record<OrgId, string>>;
+  standing?: { score: number; parts: Record<string, number>; rank: number; of: number } | null;
+  suggestions?: { action: string; target: string | null; why: string; label: string; ap: number }[];
 }
 
 export interface WorldGeo {

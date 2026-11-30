@@ -4,12 +4,16 @@ import { call, loadSession, onView, saveSession, socket } from './net';
 import { Landing } from './Landing';
 import { Lobby } from './Lobby';
 import { Game } from './Game';
+import { ACTIONS } from '../../shared/rules.js';
+
+const LABELS = ACTIONS as Record<string, { label: string }>;
 
 export default function App() {
   const [view, setView] = useState<View | null>(null);
   const [geo, setGeo] = useState<WorldGeo | null>(null);
   const [connected, setConnected] = useState(socket.connected);
   const [notice, setNotice] = useState('');
+  const [ok, setOk] = useState('');
   const [resuming, setResuming] = useState(!!loadSession());
 
   useEffect(() => {
@@ -43,6 +47,14 @@ export default function App() {
   const act = useCallback(async (event: string, payload: Record<string, unknown> = {}) => {
     const r = await call(event, payload);
     if (r.error) toast(r.error);
+    else if (event === 'order') {
+      setOk(`Queued: ${LABELS[String(payload.action)]?.label ?? 'order'}`);
+      window.clearTimeout((setOk as unknown as { t?: number }).t);
+      (setOk as unknown as { t?: number }).t = window.setTimeout(() => setOk(''), 2200);
+    } else if (event === 'evolve') {
+      setOk('Strain evolved');
+      window.setTimeout(() => setOk(''), 2200);
+    }
     return r;
   }, [toast]);
 
@@ -62,6 +74,7 @@ export default function App() {
     <>
       {screen}
       {!connected && <div className="conn-banner">Connection lost — reconnecting…</div>}
+      {ok && !notice && <div className="toast ok" role="status">{ok}</div>}
       {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss">×</button></div>}
     </>
   );

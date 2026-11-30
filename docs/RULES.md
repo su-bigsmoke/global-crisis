@@ -27,7 +27,7 @@ Each network picks a **parody strain** in the lobby (or gets a random one nobody
 - **Effects.** Infection lowers stability (0.10 + 0.05 × Disruption per point of regional infection) and raises crisis pressure (0.12 + 0.05 × Disruption). Pressure eases back towards 20 by 10% a round when nothing feeds it.
 - **Evolution.** Strains earn evolution points continuously (2 + infected countries / 4 + 2 per collapsed region with the strain, per round) and spend them instantly on four traits (levels 1–4 cost 4, 7, 11, 16): Transmission, Stealth, Resilience, Disruption.
 - **Detection.** A strain is detected when it reaches 5 + 4 × Stealth countries, or when an alliance investigation reaches 50% coverage in a region with cases. Undetected strains are invisible to everyone but their network (no infection data is sent to other players).
-- **Cure race.** *Cure research* (1 AP, 2 funds) on a detected strain adds 10 × (1 − 0.12 × Resilience) to its cure; 100 deploys it worldwide (pressure −10 in affected regions). Cured strains recede 22 − 3 × Resilience points a round until eradicated. Each alliance's research credit counts for its score.
+- **Cure race.** *Cure research* (1 AP, 2 funds) on a detected strain adds 7.2 × (1 − 0.1 × Resilience) × (1 + min(1, infected countries / 80)) to its cure — the wider a strain spreads, the harder the world works on it; 100 deploys it worldwide (pressure −10 in affected regions). Cured strains recede 22 − 3 × Resilience points a round until eradicated. Each alliance's research credit counts for its score.
 - **Quarantine.** An alliance that controls a region, or holds 20%+ influence there, can quarantine it (1 AP, 1 fund): spread inside, into and out of it is cut by 70%, the region's income is halved and confidence falls 2 a round. The imposing alliance or the controller can lift it.
 - **Assistance** also cuts infection in the region by 20% (less against resilient strains).
 
@@ -78,7 +78,7 @@ Each network picks a **parody strain** in the lobby (or gets a random one nobody
 | Develop infrastructure | Alliance | 1 | 3 (EAC 2) | Region | Infrastructure +12. Infrastructure damps pressure growth (×(1 − infra/250)). Not in collapsed regions. |
 | Diplomatic outreach | Alliance | 1 | 2 | Country | Your influence +10 (SCC +12) × (0.6 + reputation/125); other alliances −3 unless you share an accord. |
 | International assistance | Alliance | 2 | 4 | Region | Stability +20, pressure −10, confidence +10, infection −20%, recovery +1 if collapsed; reputation +3 (+2 more in another alliance's region). |
-| Cure research | Alliance | 1 | 2 | Detected strain | Cure +10 × (1 − 0.12 × Resilience); credit to your alliance. |
+| Cure research | Alliance | 1 | 2 | Detected strain | Cure +7.2 × (1 − 0.1 × Resilience) × reach bonus (up to ×2); credit to your alliance. |
 | Quarantine region | Alliance | 1 | 1 | Region you control or hold 20%+ of | Spread cut 70%; half income; confidence −2/round. |
 | Lift quarantine | Alliance | 1 | 0 | Quarantined region | Reopens it. |
 | Recovery programme | Alliance | 1 | 2 | Collapsed region | Recovery +1. Free in emergency administration (as is Assistance). |
@@ -141,20 +141,36 @@ Crisis index = average regional pressure + 4 × collapsed regions. World infecti
 
 | Alliances | Networks |
 |---|---|
-| Control 0–25 (regions held vs starting regions + 1) + 0–5 (value held vs starting value) | Spread 0–25 (peak countries infected / 50) |
-| Stability of held regions 0–10 | Depth 0–10 (peak world share / 15%) |
-| Aligned countries vs start 0–10 | Cell regions 0–10 (/ 6) |
-| Reputation 0–5 | Collapsed regions with cells 0–10 (/ 2) |
+| Control 0–25 (regions held vs starting regions + 1, capped at 6) + 0–5 (value held vs starting value) | Spread 0–25 (peak countries infected / 100) |
+| Stability of held regions 0–10 | Regions reached 0–10 (peak / 14) |
+| Aligned countries vs start 0–10 | Cell regions 0–10 (/ 9) |
+| Reputation 0–5 | Collapsed regions with cells 0–10 (/ 3) |
 | Cure credit 0–15 (share of all cure research) | Secrecy 0–5; strain still uncured at the end +8 |
 | Global outcome +10 coalition / −10 crisis | Global outcome +10 crisis / −10 coalition |
 | Objective progress 0–15, accords +3 each, breaches −5 each | same |
 
 **Winner selection** (`server/engine/victory.js`): sort by score, then regions held (networks: regions with 2+ cells), then reputation, then the fixed order WATO, EAC, SCC, CEC, FTM, PLF. The first is the single organisation winner. A negotiated co-winner is named only if the runner-up is within 2 points and has an active public accord with the winner. No other declarations exist, so contradictory victories are impossible.
 
-**Organisation objectives (public):** WATO hold North America and Northern Europe and control 4 regions; EAC control 4 regions with average infrastructure 65+; SCC control 5 regions with average stability 50+; CEC hold Russia and Eastern Europe, the Caucasus and Central Asia, and Western Europe or the Middle East; FTM: its strain reaches 35 countries at its peak; PLF: its strain affects 20%+ of 4 trade-route regions.
+**Organisation objectives (public):** WATO hold North America and Northern Europe and control 4 regions; EAC control 4 regions with average infrastructure 65+; SCC control 5 regions with average stability 50+; CEC hold Russia and Eastern Europe, the Caucasus and Central Asia, and Western Europe or the Middle East; FTM: its strain reaches 35 countries at its peak; PLF: its strain is present in 8 trade-route regions.
 
 **Individual outcome:** each human has a secret personal objective (hold or stabilise a region, win a country, take part in two unbroken treaties, investigate four regions, keep reputation 65 with no breaches, lead the research on a cure; networks: strain in 30 countries, push a region to 70 pressure, stay below 30 exposure, broker alliance deals, see a region collapse; or the double-agent objective). Completed objectives are listed at the end.
 
+## Guidance
+
+Guidance is on by default and can be switched off (and back on) with the **Guide** button in the top bar:
+
+- **Briefing** at the start: organisation goal, secret objective, strain, double-agent role, how a round works.
+- **First steps** checklist for rounds 1–3, with "Show me" buttons.
+- **Recommended moves** every round: up to three valid orders for your position with the reason, one-click Queue. They come from the same candidate engine the AI uses (`server/engine/ai.js`), computed without touching the match's random numbers.
+- **Advisor** notes: unused action points near the deadline, waiting proposals, summits, detections, collapses, quarantine opportunities, evolution points.
+- **Round report** after each resolution: what your orders did, key events, score change and rank. Your live score and rank (never other organisations' scores) are shown in the top bar.
+
 ## Balance notes
 
-Measured with 30 seeded all-AI matches (AI fills every seat, so this reflects the heuristics, not human play): organisation wins CEC 12, SCC 9, PLF 4, EAC 3, WATO 1, FTM 1; global outcomes stalemate 21, coalition 6, crisis 3 (strains assigned at random). AI alliances research cures as soon as strains are detected, and AI networks evolve greedily, so both cures usually land by round 9–10. Human networks that invest in Stealth and Resilience should do far better. WATO and FTM are the weakest seats; CEC the strongest.
+Measured with 100 seeded all-AI matches (AI fills every seat, so this reflects the heuristics, not human play):
+
+| | WATO | EAC | SCC | CEC | FTM | PLF |
+|---|---|---|---|---|---|---|
+| Organisation wins | 17 | 13 | 7 | 18 | 24 | 21 |
+
+Global outcomes: coalition 54, crisis 43, stalemate 3. Average final scores sit within about 4 points of each other. Levers used: network starting regions are mirrored (one region each in the Americas, Africa and populous Asia, kept out of WATO's and CEC's core), AI alliances split cure research across strains, cure research speeds up with a strain's reach (up to ×2 at 80+ countries), alliance control is measured against each alliance's own start (capped at 6 regions), networks score breadth (countries and regions reached) rather than population share, and CEC and WATO get +2 funds a round. SCC is the seat to watch.

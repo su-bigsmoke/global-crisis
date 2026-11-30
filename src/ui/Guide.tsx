@@ -2,6 +2,7 @@
 // that points out what matters right now. Everything is derived from the player's own view.
 import { useEffect, useMemo, useState } from 'react';
 import type { Layer, OrgId, View } from './types';
+import type { Act } from './App';
 import { COUNTRY, ORG, REGION, STRAINS, orgColor, regionInfection } from './data';
 import { Icon } from './Icons';
 import { TRAIT_COST } from '../../shared/rules.js';
@@ -213,9 +214,9 @@ function advisorTips(view: View, c: GuideControls, secondsLeft: number | null): 
 }
 
 // ------------------------------------------------------------------ panel
-export function GuidePanel({ view, controls, secondsLeft, guide, onReopenBriefing }: {
+export function GuidePanel({ view, controls, secondsLeft, guide, act }: {
   view: View; controls: GuideControls; secondsLeft: number | null;
-  guide: ReturnType<typeof useGuide>; onReopenBriefing: () => void;
+  guide: ReturnType<typeof useGuide>; act: Act;
 }) {
   const { state, update } = guide;
   const [collapsed, setCollapsed] = useState(false);
@@ -234,17 +235,30 @@ export function GuidePanel({ view, controls, secondsLeft, guide, onReopenBriefin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [steps]);
 
+  const enabled = state.enabled !== false;
   const dismissed = (state.dismissed as Record<string, boolean>) || {};
   const tips = advisorTips(view, controls, secondsLeft).filter((t) => !dismissed[t.id]);
-  const tutorial = state.tour !== false && view.round <= 3 && view.phase !== 'finished';
+  const tutorial = enabled && state.tour !== false && view.round <= 3 && view.phase !== 'finished';
+  const recs = enabled && view.phase === 'orders' ? (view.suggestions ?? []) : [];
+  const targetName = (s: { action: string; target: string | null }) => {
+    if (!s.target) return '';
+    if (REGION[s.target]) return REGION[s.target].name;
+    if (COUNTRY[s.target]) return COUNTRY[s.target].name;
+    return view.world?.outbreak.strains[s.target]?.name ?? s.target;
+  };
+  const showTarget = (t: string | null) => {
+    if (!t) return;
+    if (REGION[t]) controls.focusRegion(t);
+    else if (COUNTRY[t]) controls.selectCountry(t);
+    else controls.setTab('outbreak');
+  };
   const doneCount = steps.filter((s) => s.done || seen[s.id]).length;
   const next = steps.find((s) => !(s.done || seen[s.id]));
-  if (!tutorial && !tips.length) {
-    return <button className="guide-fab" onClick={() => { update({ tour: true }); onReopenBriefing(); }} title="Open the briefing and guide"><Icon name="flag" /> Guide</button>;
-  }
+  if (!enabled) return null;
+  if (!tutorial && !tips.length && !recs.length) return null;
   return (
     <div className={`guide ${collapsed ? 'collapsed' : ''}`} style={{ ['--c' as string]: orgColor(view.you.org) }}>
-      {tips.slice(0, 2).map((t) => (
+      {(enabled ? tips : []).slice(0, 2).map((t) => (
         <div key={t.id} className={`advisor ${t.tone}`}>
           <Icon name={t.tone === 'warn' ? 'alert' : 'radio'} />
           <span>{t.text}</span>
@@ -252,6 +266,21 @@ export function GuidePanel({ view, controls, secondsLeft, guide, onReopenBriefin
           <button className="x" aria-label="Dismiss" onClick={() => update({ dismissed: { ...dismissed, [t.id]: true } })}><Icon name="x" size={12} /></button>
         </div>
       ))}
+      {recs.length > 0 && !(tutorial && next && !collapsed) && (
+        <div className="guide-card recs">
+          <div className="guide-head"><b>Recommended moves</b><span className="guide-progress">{view.you.ap - view.you.apUsed} AP left</span></div>
+          {recs.map((r) => (
+            <div key={`${r.action}${r.target}`} className="rec">
+              <div><b>{r.label}{r.target ? ` · ${targetName(r)}` : ''}</b><small>{r.why}</small></div>
+              <div className="rec-buttons">
+                {r.target && <button className="ghost small" onClick={() => showTarget(r.target)}>Show</button>}
+                <button className="secondary small" onClick={() => act('order', { action: r.action, target: r.target })}>Queue · {r.ap} AP</button>
+              </div>
+            </div>
+          ))}
+          <small className="muted">Suggestions come from the same engine the AI uses. Your call.</small>
+        </div>
+      )}
       {tutorial && (
         <div className="guide-card">
           <div className="guide-head" onClick={() => setCollapsed((v) => !v)}>
@@ -280,6 +309,27 @@ export function GuidePanel({ view, controls, secondsLeft, guide, onReopenBriefin
           {!collapsed && !next && <p className="small guide-done">All set. The guide closes after round 3; reopen it any time with the Guide button.</p>}
         </div>
       )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ round recap
+export function RoundRecap({ view, prev, onClose }: { view: View; prev: { round: number; score: number | null; rank: number | null }; onClose: () => void }) {
+  const lines = (view.reports ?? []).filter((r) => r.round === prev.round).map((r) => r.text);
+  const events = (view.events ?? []).filter((e) => e.round === prev.round && ['major', 'outbreak'].includes(e.kind)).slice(-4);
+  const st = view.standing;
+  const delta = st && prev.score != null ? Math.round((st.score - prev.score) * 10) / 10 : null;
+  return (
+    <div className="recap" role="status">
+      <div className="guide-head"><b>Round {prev.round} report</b>
+        {st && <span className={`delta ${delta != null && delta < 0 ? 'down' : 'up'}`}>{delta != null ? `${delta >= 0 ? '+' : ''}${delta} pts` : ''} · rank {st.rank}/{st.of}{prev.rank && st.rank < prev.rank ? ' ▲' : prev.rank && st.rank > prev.rank ? ' ▼' : ''}</span>}
+        <button className="x" aria-label="Close report" onClick={onClose}><Icon name="x" size={12} /></button>
+      </div>
+      <ul>
+        {lines.slice(0, 6).map((l, i) => <li key={i}>{l}</li>)}
+        {!lines.length && <li className="muted">No orders from your organisation resolved last round.</li>}
+      </ul>
+      {events.length > 0 && <div className="recap-events">{events.map((e, i) => <p key={i}>{e.text}</p>)}</div>}
     </div>
   );
 }

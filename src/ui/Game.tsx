@@ -6,7 +6,7 @@ import { WorldMap, LAYERS } from './map/WorldMap';
 import { Icon } from './Icons';
 import { SituationPanel, DiplomacyPanel, IntelligencePanel, OperationsPanel, ObjectivesPanel, OutbreakPanel } from './Panels';
 import { Outcome } from './Outcome';
-import { Briefing, GuidePanel, useGuide } from './Guide';
+import { Briefing, GuidePanel, RoundRecap, useGuide } from './Guide';
 import { ROUNDS, STRAIN_COLORS, EPOCHS } from '../../shared/rules.js';
 
 const STRAIN_COLOR = STRAIN_COLORS as Record<string, string>;
@@ -70,6 +70,18 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
 
   const guide = useGuide(view);
   const [briefing, setBriefing] = useState(() => !guide.state.briefed && view.phase !== 'finished' && view.round <= 2);
+  const guideOn = guide.state.enabled !== false;
+  // Round recap: remember the standing at the end of each round and show what changed.
+  const lastStanding = useRef<{ round: number; score: number | null; rank: number | null }>({ round: view.round, score: view.standing?.score ?? null, rank: view.standing?.rank ?? null });
+  const [recap, setRecap] = useState<{ round: number; score: number | null; rank: number | null } | null>(null);
+  useEffect(() => {
+    if (view.round !== lastStanding.current.round) {
+      if (view.round > 1) setRecap({ ...lastStanding.current, round: view.round - 1 });
+      lastStanding.current = { round: view.round, score: view.standing?.score ?? null, rank: view.standing?.rank ?? null };
+    } else if (view.phase === 'orders' && view.standing) {
+      lastStanding.current = { ...lastStanding.current, score: view.standing.score, rank: view.standing.rank };
+    }
+  }, [view.round, view.phase, view.standing]);
   const controls = useMemo(() => ({
     selection,
     setTab: (t: Tab) => { setTab(t); setShowRight(true); },
@@ -107,6 +119,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
         <div className="top-status">
           <span className="pill">Round <b>{view.round}</b>/{ROUNDS}</span>
           <span className="pill hide-md">Epoch <b>{['I', 'II', 'III', 'IV'][view.epoch - 1]}</b> · {view.epochName}</span>
+          {view.standing && <span className="pill standing" title="Your organisation's current score and rank">#{view.standing.rank}/{view.standing.of} · {Math.round(view.standing.score)} pts</span>}
           <span className="pill infection" title="World infection (strains you know about)"><i className="pulse-dot" /> {w.crisis.infection}%</span>
           {w.outbreak.columns.filter((n) => !w.outbreak.strains[n].hidden && w.outbreak.strains[n].detectedRound).map((n) => {
             const s = w.outbreak.strains[n];
@@ -119,6 +132,12 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
           <span className={`pill timer ${left != null && left <= 20 ? 'urgent' : ''}`}><Icon name="clock" /> {view.paused ? 'Paused' : mm}</span>
           <span className="pill hide-md"><Icon name="users" /> {view.players.filter((p) => !p.isAI && p.connected).length}/{view.players.filter((p) => !p.isAI).length}</span>
         </div>
+        <button className={`guide-toggle ${guideOn ? 'on' : ''}`} data-guide="guide-toggle"
+          onClick={() => { guide.update({ enabled: !guideOn, tour: !guideOn ? true : guide.state.tour }); }}
+          title={guideOn ? 'Guidance is on: briefing, first steps, recommended moves and advisor tips. Click to turn off.' : 'Guidance is off. Click to turn it back on.'}>
+          <Icon name="flag" /> <span>Guide {guideOn ? 'on' : 'off'}</span>
+        </button>
+        {guideOn && <button className="icon-btn hide-sm" onClick={() => setBriefing(true)} title="Show the briefing again" aria-label="Show briefing"><Icon name="eye" /></button>}
         <button className="icon-btn" onClick={() => { if (confirm('Leave this match? You can rejoin with the same browser while it lasts.')) leave(); }} aria-label="Leave match"><Icon name="settings" /></button>
       </header>
 
@@ -189,7 +208,10 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
           <WorldMap geo={geo} view={view} layer={layer} selection={selection} onSelect={select} focus={focus} />
           <Ticker events={events} />
           {banner && <div className="round-banner" key={banner.round}><b>{banner.text}</b><span>{banner.sub}</span></div>}
-          <GuidePanel view={view} controls={controls} secondsLeft={left} guide={guide} onReopenBriefing={() => setBriefing(true)} />
+          <div className="guide-column">
+            {recap && <RoundRecap view={view} prev={recap} onClose={() => setRecap(null)} />}
+            <GuidePanel view={view} controls={controls} secondsLeft={left} guide={guide} act={act} />
+          </div>
           <div className="layer-bar" data-guide="layers" role="toolbar" aria-label="Map layers">
             <Icon name="layers" />
             {LAYERS.map((l) => (
@@ -234,8 +256,8 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
       {view.phase === 'finished' && view.outcome && <Outcome view={view} leave={leave} />}
       {briefing && view.phase !== 'finished' && (
         <Briefing view={view}
-          onTour={() => { guide.update({ briefed: true, tour: true }); setBriefing(false); }}
-          onSkip={() => { guide.update({ briefed: true, tour: false }); setBriefing(false); }} />
+          onTour={() => { guide.update({ briefed: true, tour: true, enabled: true }); setBriefing(false); }}
+          onSkip={() => { guide.update({ briefed: true, tour: false, enabled: false }); setBriefing(false); }} />
       )}
     </div>
   );
