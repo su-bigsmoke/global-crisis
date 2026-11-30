@@ -361,3 +361,41 @@ p { line-height: 1.5; }
 .strain-pick em { font: 10px var(--mono); color: var(--warn); font-style: normal; }
 .strain-pick.chosen { border-color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); background: #1d1016; }
 @media (max-width: 560px) { .strain-picks { grid-template-columns: 1fr; } }
+
+/* onboarding */
+.guide { position: absolute; left: 12px; top: 48px; width: min(330px, calc(100% - 70px)); display: flex; flex-direction: column; gap: 6px; z-index: 5; }
+.guide-card { background: #0b1522f2; border: 1px solid var(--line2); border-left: 3px solid var(--c); border-radius: 10px; padding: 10px 12px; box-shadow: 0 10px 30px #0007; }
+.guide-head { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.guide-head b { font-size: 13px; }
+.guide-progress { margin-left: auto; font: 600 11px var(--mono); color: var(--muted); }
+.guide .x { background: transparent; border: 0; color: var(--muted); padding: 2px; display: grid; place-items: center; }
+.guide-steps { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.guide-steps li { display: grid; grid-template-columns: 18px 1fr; gap: 8px; align-items: start; font-size: 12.5px; color: var(--muted); }
+.guide-steps li.current { color: var(--text); }
+.guide-steps li.done b { text-decoration: line-through; color: var(--dim); }
+.guide-steps li p { margin: 3px 0 6px; font-size: 12px; color: #c6d3e3; line-height: 1.45; }
+.tick { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--line2); display: grid; place-items: center; margin-top: 1px; color: #fff; }
+.guide-steps li.done .tick { background: var(--good); border-color: var(--good); }
+.guide-steps li.current .tick { border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent); }
+.guide-done { color: #9fe3c6; margin: 8px 0 0; }
+.advisor { display: flex; align-items: center; gap: 8px; background: #0b1522f2; border: 1px solid var(--line2); border-radius: 9px; padding: 7px 9px; font-size: 12px; color: #d9e4f1; box-shadow: 0 8px 24px #0006; animation: slidein .3s ease; }
+.advisor span { flex: 1; line-height: 1.4; }
+.advisor.warn { border-color: #7a5a24; } .advisor.warn svg:first-child { color: var(--warn); }
+.advisor.good { border-color: #2f6b55; } .advisor.good svg:first-child { color: var(--good); }
+@keyframes slidein { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.guide-fab { position: absolute; left: 12px; top: 48px; z-index: 5; background: #0b1522e8; border: 1px solid var(--line2); border-radius: 8px; color: #c9d6e6; padding: 6px 10px; font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
+.guide-glow { animation: glow 1s ease-in-out 3 !important; position: relative; z-index: 6; }
+@keyframes glow { 0%, 100% { box-shadow: 0 0 0 0 #ffd16600; } 50% { box-shadow: 0 0 0 4px #ffd166cc, 0 0 24px 4px #ffd16688; } }
+.briefing { max-width: 720px; width: 100%; max-height: 92vh; overflow-y: auto; border-top: 3px solid; }
+.briefing h2 { font-size: 28px; margin: 4px 0; }
+.brief-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+.brief-grid > div { background: #0c1624; border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.brief-grid b { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; }
+.brief-grid p { margin: 5px 0 0; font-size: 13.5px; }
+.brief-grid .span2 { grid-column: span 2; }
+.brief-grid .agent { border-color: #6b4b9e; background: #160f24; }
+.brief-sub { display: block; margin: 6px 0 4px; }
+.brief-steps { margin: 0 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; color: #d0dbe8; line-height: 1.45; }
+.brief-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+@media (max-width: 960px) { .guide { top: 46px; left: 8px; } .guide-fab { top: 46px; left: 8px; } }
+@media (max-width: 560px) { .brief-grid { grid-template-columns: 1fr; } .brief-grid .span2 { grid-column: auto; } .guide { width: calc(100% - 64px); } }

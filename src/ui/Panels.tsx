@@ -50,7 +50,7 @@ function ActionList({ view, targetType, target, act }: { view: View; targetType:
   if (!list.length) return null;
   const queued = (view.orders ?? []).filter((o) => o.target === target);
   return (
-    <div className="actions">
+    <div className="actions" data-guide="actions">
       <div className="eyebrow">Available actions</div>
       {queued.length > 0 && <p className="small muted">Queued here: {queued.map((o) => ACTION_DEFS[o.action]?.label).join(', ')}</p>}
       {list.map(([id, d]) => {

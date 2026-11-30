@@ -6,6 +6,7 @@ import { WorldMap, LAYERS } from './map/WorldMap';
 import { Icon } from './Icons';
 import { SituationPanel, DiplomacyPanel, IntelligencePanel, OperationsPanel, ObjectivesPanel, OutbreakPanel } from './Panels';
 import { Outcome } from './Outcome';
+import { Briefing, GuidePanel, useGuide } from './Guide';
 import { ROUNDS, STRAIN_COLORS, EPOCHS } from '../../shared/rules.js';
 
 const STRAIN_COLOR = STRAIN_COLORS as Record<string, string>;
@@ -67,6 +68,20 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
     return () => clearTimeout(t);
   }, [view.round, view.phase, view.epoch]);
 
+  const guide = useGuide(view);
+  const [briefing, setBriefing] = useState(() => !guide.state.briefed && view.phase !== 'finished' && view.round <= 2);
+  const controls = useMemo(() => ({
+    selection,
+    setTab: (t: Tab) => { setTab(t); setShowRight(true); },
+    setLayer,
+    focusRegion: (id: string) => { focusRegion(id); setShowRight(true); },
+    selectCountry: (id: string) => {
+      const region = COUNTRY[id]?.region;
+      if (region) setFocus((f) => ({ region, n: (f?.n ?? 0) + 1 }));
+      select({ type: 'country', id });
+    },
+  }), [selection, focusRegion, select]);
+
   const incoming = (view.treaties ?? []).filter((t) => t.status === 'proposed' && t.parties[1] === myOrg).length;
   useEffect(() => { if (tab === 'diplomacy') setSeenTreaties(incoming); }, [tab, incoming]);
 
@@ -83,7 +98,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
         <div className="brand compact"><div className="brandmark"><Icon name="globe" /></div><b>GLOBAL <span>CRISIS</span></b></div>
         <nav className="tabs" aria-label="Command sections">
           {TABS.map((t) => (
-            <button key={t.id} title={t.label} className={tab === t.id ? 'active' : ''} onClick={() => { setTab(t.id); setShowRight(true); }}>
+            <button key={t.id} title={t.label} data-guide={`tab-${t.id}`} className={tab === t.id ? 'active' : ''} onClick={() => { setTab(t.id); setShowRight(true); }}>
               <Icon name={t.icon} /> <span>{t.label}</span>
               {t.id === 'diplomacy' && incoming > seenTreaties && <i className="badge">{incoming}</i>}
             </button>
@@ -174,7 +189,8 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
           <WorldMap geo={geo} view={view} layer={layer} selection={selection} onSelect={select} focus={focus} />
           <Ticker events={events} />
           {banner && <div className="round-banner" key={banner.round}><b>{banner.text}</b><span>{banner.sub}</span></div>}
-          <div className="layer-bar" role="toolbar" aria-label="Map layers">
+          <GuidePanel view={view} controls={controls} secondsLeft={left} guide={guide} onReopenBriefing={() => setBriefing(true)} />
+          <div className="layer-bar" data-guide="layers" role="toolbar" aria-label="Map layers">
             <Icon name="layers" />
             {LAYERS.map((l) => (
               <button key={l.id} className={layer === l.id ? 'active' : ''} onClick={() => setLayer(l.id)}>{l.label}</button>
@@ -206,7 +222,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
           <span className="phase-tag">{phaseLabel}</span>
           <span className="muted hide-sm">{apLeft} AP · {(view.orders ?? []).filter((o) => o.playerId === view.you.id).length} orders</span>
           {view.phase !== 'finished' && (
-            <button className={`primary ${view.you.ready ? 'is-ready' : ''}`} onClick={() => act('ready', { ready: !view.you.ready })}>
+            <button data-guide="submit" className={`primary ${view.you.ready ? 'is-ready' : ''}`} onClick={() => act('ready', { ready: !view.you.ready })}>
               {view.you.ready ? <><Icon name="check" /> Ready — waiting</> : view.phase === 'summit' ? 'End summit' : 'Submit orders'}
             </button>
           )}
@@ -216,6 +232,11 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
         </div>
       </footer>
       {view.phase === 'finished' && view.outcome && <Outcome view={view} leave={leave} />}
+      {briefing && view.phase !== 'finished' && (
+        <Briefing view={view}
+          onTour={() => { guide.update({ briefed: true, tour: true }); setBriefing(false); }}
+          onSkip={() => { guide.update({ briefed: true, tour: false }); setBriefing(false); }} />
+      )}
     </div>
   );
 }

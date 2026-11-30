@@ -23,6 +23,7 @@ New in 0.3: player-driven outbreak (each network picks a parody strain of a hist
 - Multiple simultaneous private matches with codes, invite links (`/?join=CODE`), optional passwords, AI delegates for empty seats, token-based reconnection, host handover, lobby clean-up, rate limiting.
 - Per-player state: each client receives only what that player may see (no other organisations' funds, orders, private messages or secret treaties; network cells only with 50+ intelligence).
 - Responsive layout: desktop command centre; tablet and phone with drawers and a bottom sheet.
+- Onboarding: a role briefing at match start (organisation goal, secret objective, strain, double-agent instructions, how a round works), a guided checklist for rounds 1–3 with "Show me" buttons that open the right panel, select a suggested region or country and highlight the control to press, and an advisor for the rest of the match (unused action points near the deadline, waiting proposals, detected strains, collapses, quarantine suggestions). Reopen it any time with the Guide button.
 
 ## Run locally
 
