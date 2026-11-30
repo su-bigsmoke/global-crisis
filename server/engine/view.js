@@ -76,7 +76,7 @@ export function playerView(match, player) {
       cells = Object.fromEntries(NETWORKS.map((n) => [n, r.cells[n]]));
     }
     regions[id] = {
-      id, stability: r.stability, infra: r.infra, pressure: r.pressure, confidence: r.confidence,
+      id, stability: Math.round(r.stability), infra: Math.round(r.infra), pressure: Math.round(r.pressure), confidence: Math.round(r.confidence),
       collapsed: r.collapsed, recovery: r.recovery, controller: r.controller, contested: r.contested,
       controlShare: r.controlShare, value: r.value, intel, cells,
     };

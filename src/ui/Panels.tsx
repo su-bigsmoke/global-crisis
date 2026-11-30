@@ -39,7 +39,52 @@ function fundsCost(view: View, action: string) {
   return Math.max(0, c);
 }
 
-function ActionList({ view, targetType, target, act }: { view: View; targetType: string; target: string | null; act: Act }) {
+/** Why an action cannot be ordered on this target right now (mirrors the server's checks), or ''. */
+function requirement(view: View, action: string, target: string | null): string {
+  const w = view.world;
+  const me = view.you.org as OrgId;
+  if (!w || !target) return '';
+  const def = ACTION_DEFS[action];
+  if (def.target === 'region') {
+    const r = w.regions[target];
+    const mine = r.cells?.[me] ?? 0;
+    if (action === 'develop' && r.collapsed) return 'Not possible while the region is collapsed.';
+    if (action === 'recover' && !r.collapsed) return 'Only for collapsed regions.';
+    if (action === 'organise') {
+      if (mine >= 5) return 'This region already holds the maximum of 5 cells.';
+      const home = Object.values(w.regions).filter((x) => (x.cells?.[me] ?? 0) > 0);
+      const ok = mine > 0 || home.length === 0 || home.some((x) => REGION[x.id].adjacent.includes(target));
+      if (!ok) return `Cells spread region by region. Pick a region bordering one you already hold: ${[...new Set(home.flatMap((x) => REGION[x.id].adjacent))].filter((id) => !(w.regions[id].cells?.[me])).map((id) => REGION[id].name).slice(0, 4).join(', ')}.`;
+    }
+    if (action === 'agitate' && mine < 1) return 'You need a cell here first: organise one in this region.';
+    if (action === 'quarantine') {
+      if (w.outbreak.quarantine[target]) return 'Already under quarantine.';
+      if (r.controller !== me && (r.controlShare?.[me] ?? 0) < 20) return 'Needs control of the region or 20% influence in it.';
+    }
+    if (action === 'lift' && !w.outbreak.quarantine[target]) return 'This region is not under quarantine.';
+  }
+  if (def.target === 'country') {
+    const c = COUNTRY[target];
+    const r = c?.region ? w.regions[c.region] : null;
+    if (!c?.playable || !r) return 'Only sovereign countries can be targeted.';
+    const mine = r.cells?.[me] ?? 0;
+    if (action === 'outreach' && r.collapsed) return 'Impossible while the region is collapsed.';
+    if (action === 'seed') {
+      const s = w.outbreak.strains[me];
+      if (s?.cured || s?.eradicated) return 'Your strain has been cured.';
+      if (mine < 1) return `No cell in ${REGION[c.region!].name} yet. Organise one in that region first (below), then seed here.`;
+    }
+    if (action === 'subvert' && mine < 2) return `Needs 2 cells in ${REGION[c.region!].name} (you have ${mine}).`;
+  }
+  if (def.target === 'strain') {
+    const s = w.outbreak.strains[target];
+    if (!s?.detectedRound) return 'Not detected yet.';
+    if (s.cured) return 'Already cured.';
+  }
+  return '';
+}
+
+function ActionList({ view, targetType, target, act, heading }: { view: View; targetType: string; target: string | null; act: Act; heading?: string }) {
   const org = view.you.org!;
   const side = ORG[org]?.kind;
   const apLeft = view.you.ap - view.you.apUsed;
@@ -51,15 +96,16 @@ function ActionList({ view, targetType, target, act }: { view: View; targetType:
   const queued = (view.orders ?? []).filter((o) => o.target === target);
   return (
     <div className="actions" data-guide="actions">
-      <div className="eyebrow">Available actions</div>
+      <div className="eyebrow">{heading ?? 'Available actions'}</div>
       {queued.length > 0 && <p className="small muted">Queued here: {queued.map((o) => ACTION_DEFS[o.action]?.label).join(', ')}</p>}
       {list.map(([id, d]) => {
         const cost = fundsCost(view, id);
-        const blocked = view.phase !== 'orders' ? (view.phase === 'summit' ? 'Orders open after the summit' : 'Match over')
-          : apLeft < d.ap ? 'Not enough action points' : funds < cost ? 'Not enough funds' : '';
+        const why = requirement(view, id, target);
+        const blocked = why || (view.phase !== 'orders' ? (view.phase === 'summit' ? 'Orders open after the summit.' : 'Match over.')
+          : apLeft < d.ap ? 'Not enough action points left this round.' : funds < cost ? `Not enough funds (${cost} needed).` : '');
         return (
-          <div key={id} className="action-row">
-            <div><b>{d.label}</b><small>{d.help}</small></div>
+          <div key={id} className={`action-row ${blocked ? 'blocked' : ''}`}>
+            <div><b>{d.label}</b><small>{d.help}</small>{blocked && <small className="why">{blocked}</small>}</div>
             <button className="secondary" disabled={!!blocked} title={blocked || undefined}
               onClick={() => act('order', { action: id, target })}>
               {d.ap} AP{cost ? ` · ${cost} F` : ''}
@@ -137,7 +183,8 @@ export function SituationPanel({ view, selection, act, onSelect, focusRegion }: 
                 <b>{inf?.[a] ?? 0}</b>
               </div>
             ))}
-            <ActionList view={view} targetType="country" target={c.id} act={act} />
+            <ActionList view={view} targetType="country" target={c.id} act={act} heading={`Actions in ${c.name}`} />
+            {c.region && <ActionList view={view} targetType="region" target={c.region} act={act} heading={`Actions in the region: ${REGION[c.region].name}`} />}
           </>
         )}
       </section>

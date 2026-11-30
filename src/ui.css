@@ -399,3 +399,5 @@ p { line-height: 1.5; }
 .brief-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
 @media (max-width: 960px) { .guide { top: 46px; left: 8px; } .guide-fab { top: 46px; left: 8px; } }
 @media (max-width: 560px) { .brief-grid { grid-template-columns: 1fr; } .brief-grid .span2 { grid-column: auto; } .guide { width: calc(100% - 64px); } }
+.action-row .why { color: #f0b37a; margin-top: 4px; }
+.action-row.blocked b { color: #9fb0c4; }
