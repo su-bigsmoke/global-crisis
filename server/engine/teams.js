@@ -1,7 +1,7 @@
 // Field teams. Alliances field intelligence, medical and stabilisation teams (official, visible to all);
 // networks field agents (hidden unless spotted). Teams travel region to region along borders and apply
 // their effects continuously where they stand.
-import { ALLIANCES, NETWORKS, TEAMS, HOP_SECONDS, INFECTED } from '../../shared/rules.js';
+import { ALLIANCES, NETWORKS, TEAMS, HOP_SECONDS, INFECTED, teamSpeed } from '../../shared/rules.js';
 import { REGION, REGION_IDS } from '../data.js';
 import { clamp, controlledBy } from './world.js';
 import { addEvent, report } from './events.js';
@@ -51,8 +51,8 @@ export function createTeams(world) {
   world.teams = teams;
 }
 
-export function travelSeconds(match, from, to) {
-  return (pathBetween(from, to).length - 1) * scaled(match, HOP_SECONDS);
+export function travelSeconds(match, from, to, kind) {
+  return (pathBetween(from, to).length - 1) * scaled(match, HOP_SECONDS) * teamSpeed(kind);
 }
 
 export function moveTeam(match, player, teamId, dest) {
@@ -72,7 +72,7 @@ export function moveTeam(match, player, teamId, dest) {
   team.path = pathBetween(team.region, dest);
   team.dest = dest;
   team.departAt = t;
-  team.arriveAt = t + (team.path.length - 1) * scaled(match, HOP_SECONDS) * 1000;
+  team.arriveAt = t + (team.path.length - 1) * scaled(match, HOP_SECONDS) * teamSpeed(team.kind) * 1000;
   team.movedAt = t;
   return team;
 }

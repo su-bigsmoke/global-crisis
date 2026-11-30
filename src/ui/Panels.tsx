@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Act } from './App';
 import type { Order, OrgId, Selection, Treaty, View } from './types';
 import { cpNow, gameNow, nextCpIn, opProgress, opSecondsLeft, teamPosition, useNow } from './clock';
-import { actionRegion, myTeamIn, opSeconds, targetName, teamGlyph, teamHelp, travelSeconds } from './live';
+import { actionRegion, answers, myTeamIn, opSeconds, targetName, teamGlyph, teamHelp, travelSeconds } from './live';
 import { COUNTRY, ORG, ORGS, REGION, REGIONS, ROUTES, flag, orgColor, regionInfection } from './data';
 import { Icon } from './Icons';
 import { ACTIONS, TREATY_KINDS, TREATY_MAX_DURATION, RECOVERY, TRAITS, TRAIT_COST, TRAIT_MAX, STRAIN_COLORS, CURE_NEEDED, GLOBAL } from '../../shared/rules.js';
@@ -97,7 +97,7 @@ function ActionList({ view, targetType, target, act, heading }: { view: View; ta
     && (!d.doubleAgentOnly || view.you.doubleAgent));
   if (!list.length) return null;
   const running = (view.orders ?? []).filter((o) => o.target === target && !o.done);
-  const busy = (view.orders ?? []).filter((o) => o.playerId === view.you.id && !o.done).length >= 2;
+  const busy = (view.orders ?? []).filter((o) => o.playerId === view.you.id && !o.done).length >= 3;
   const region = target ? actionRegion(list[0][0], target) : null;
   const team = myTeamIn(view, region);
   const nextIn = nextCpIn(view, now);
@@ -113,7 +113,7 @@ function ActionList({ view, targetType, target, act, heading }: { view: View; ta
         const blocked = why || (view.phase === 'ceasefire' ? 'Ceasefire: operations resume when it ends.'
           : view.phase !== 'live' ? 'Match over.'
             : view.paused ? 'Paused.'
-              : busy ? 'Two of your operations are already running.'
+              : busy ? 'Three of your operations are already running.'
                 : cp < d.ap ? `Not enough command points${nextIn != null ? ` (next in ${nextIn}s)` : ''}.`
                   : funds < cost ? `Not enough funds (${cost} needed).` : '');
         return (
@@ -164,8 +164,8 @@ export function TeamDeploy({ view, region, act, compact }: { view: View; region:
         const pos = teamPosition(view, t, now);
         const at = !t.dest && t.region === region;
         const going = t.dest === region;
-        const eta = travelSeconds(view, pos.moving ? (pos.t < 0.5 ? pos.from : pos.to) : t.region, region);
-        const wanted = fp && fp.team === t.kind;
+        const eta = travelSeconds(view, pos.moving ? (pos.t < 0.5 ? pos.from : pos.to) : t.region, region, t.kind);
+        const wanted = fp && answers(t.kind, fp);
         return (
           <div key={t.id} className={`team-row ${wanted ? 'wanted' : ''}`}>
             <b className="team-glyph" style={{ background: orgColor(t.org) }}>{teamGlyph(t)}</b>
@@ -518,7 +518,7 @@ export function OperationsPanel({ view, act }: { view: View; act: Act }) {
     <section className="panel">
       <div className="eyebrow">Operations · cycle {view.round}</div>
       <h3>Running now</h3>
-      <p className="small muted">Operations start at once, take time, and land when their bar fills. Up to two at a time; cancel in the first 5 seconds for a full refund.</p>
+      <p className="small muted">Operations start at once, take time, and land when their bar fills. Up to three at a time; cancel in the first 5 seconds for a full refund.</p>
       {mine.length ? mine.map((o) => <RunningOp key={o.id} view={view} op={o} act={act} now={now} />)
         : <p className="small muted">Nothing running. {cp >= 1 ? 'You have command points to spend: select a region or country on the map.' : 'Command points are refilling.'}</p>}
       {team.length > 0 && <>
@@ -533,14 +533,14 @@ export function OperationsPanel({ view, act }: { view: View; act: Act }) {
         <div className="eyebrow">Your field teams</div>
         {myTeams.map((t) => {
           const pos = teamPosition(view, t, now);
-          const fp = fps.find((f) => f.team === t.kind);
+          const fp = fps.find((f) => answers(t.kind, f));
           return (
             <div key={t.id} className="team-row">
               <b className="team-glyph" style={{ background: orgColor(t.org) }}>{teamGlyph(t)}</b>
               <div><b>{t.label}</b><small>{t.dest ? `→ ${REGION[t.dest].name} in ${pos.eta}s` : `In ${REGION[t.region].name}`} · {teamHelp(t.kind)}</small></div>
               {fp && !t.dest && t.region !== fp.region && isAlliance && (
                 <button className="primary small" disabled={!live} onClick={() => act('move', { team: t.id, region: fp.region })}>
-                  Answer flashpoint · {travelSeconds(view, t.region, fp.region)}s</button>
+                  Answer flashpoint · {travelSeconds(view, t.region, fp.region, t.kind)}s</button>
               )}
             </div>
           );

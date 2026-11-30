@@ -133,6 +133,7 @@ io.on('connection', (socket) => {
   act('evolve', (m, pl, { trait }) => { m.evolve(pl, trait); });
   act('move', (m, pl, { team, region }) => { m.move(pl, team, region); });
   act('pause', (m, pl) => { m.togglePause(pl); });
+  act('decide', (m, pl, { id, option }) => { m.decide(pl, String(id), String(option)); });
 
   socket.on('disconnect', () => {
     clearInterval(refill);

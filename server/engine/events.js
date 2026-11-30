@@ -1,8 +1,10 @@
 import { REGION } from '../data.js';
 
 // Event log with visibility. to = null means public; otherwise an array of organisation ids.
-export function addEvent(match, text, to = null, kind = 'info') {
-  match.events.push({ round: match.round, text, to, kind, at: Date.now() });
+// extra: { headline, region, country } — a tabloid headline turns the event into breaking news on the ticker,
+// and region/country let the client jump the map there.
+export function addEvent(match, text, to = null, kind = 'info', extra = null) {
+  match.events.push({ round: match.round, text, to, kind, at: match.now ? match.now() : Date.now(), ...(extra ?? {}) });
   if (match.events.length > 400) match.events.splice(0, match.events.length - 400);
 }
 

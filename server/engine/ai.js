@@ -1,7 +1,7 @@
 // Move candidates with reasons. The AI plays the first valid ones; human players see the same list as
 // "recommended moves". Candidate generation takes a chooser so suggestions are deterministic and never
 // consume the match RNG.
-import { ALLIANCES, NETWORKS, ACTIONS, INFECTED, TRAIT_COST, TRAIT_MAX, MAX_CONCURRENT_OPS } from '../../shared/rules.js';
+import { ALLIANCES, NETWORKS, ACTIONS, INFECTED, TRAIT_COST, TRAIT_MAX, MAX_CONCURRENT_OPS, answersFlashpoint } from '../../shared/rules.js';
 import { COUNTRY, REGION, REGION_COUNTRIES, isAdjacent } from '../data.js';
 import { validateOrder, startOp, runningOps, cpOf } from './orders.js';
 import { moveTeam, travelSeconds, canSeeTeam } from './teams.js';
@@ -115,13 +115,14 @@ export function teamMoves(match, org) {
   const take = (team, dest, why) => {
     if (!team || claimed.has(team.id) || team.region === dest) return;
     claimed.add(team.id);
-    out.push({ team: team.id, label: team.label, dest, why, eta: Math.round(travelSeconds(match, team.region, dest)) });
+    out.push({ team: team.id, label: team.label, dest, why, eta: Math.round(travelSeconds(match, team.region, dest, team.kind)) });
   };
   for (const fp of (match.flashpoints ?? []).filter((f) => f.status === 'open')) {
     const left = (fp.expiresAt - t) / 1000;
     if (ALLIANCES.includes(org)) {
-      const team = mine.find((x) => x.kind === fp.team && travelSeconds(match, x.region, fp.region) < left - 2);
-      if (team) take(team, fp.region, `Answer "${fp.title}": arrives in ${Math.round(travelSeconds(match, team.region, fp.region))}s, ${Math.round(left)}s left.`);
+      const team = mine.filter((x) => answersFlashpoint(x.kind, fp) && travelSeconds(match, x.region, fp.region, x.kind) < left - 2)
+        .sort((a, b) => travelSeconds(match, a.region, fp.region, a.kind) - travelSeconds(match, b.region, fp.region, b.kind))[0];
+      if (team) take(team, fp.region, `Answer "${fp.title}": arrives in ${Math.round(travelSeconds(match, team.region, fp.region, team.kind))}s, ${Math.round(left)}s left.`);
     } else {
       const agent = mine.find((x) => travelSeconds(match, x.region, fp.region) < left - 2);
       if (agent && left < 45) take(agent, fp.region, `If nobody answers "${fp.title}", an agent there profits (+4 funds, +3 EP).`);

@@ -28,7 +28,8 @@ test('operations take time, can be cancelled for a refund, and cap concurrency',
   assert.equal(p.cp, 4, 'quick cancel refunds command points');
   m.order(p, 'stabilise', 'REGION_020');
   m.order(p, 'develop', 'REGION_020');
-  assert.throws(() => m.order(p, 'outreach', 'REGION_020'), /already run 2 operations/);
+  m.order(p, 'investigate', 'REGION_020');
+  assert.throws(() => m.order(p, 'outreach', 'REGION_020'), /already run 3 operations/);
 });
 
 test('field teams travel along borders and arrive on time', () => {

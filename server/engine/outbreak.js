@@ -100,7 +100,8 @@ function infect(match, country, strain, amount) {
     if (regionNew) {
       const s = ob.strains[strain];
       const text = `${s.name} has reached ${REGION[region].name} (first cases in ${COUNTRY[country].name}).`;
-      addEvent(match, s.detectedRound ? text : `Undetected: ${text}`, s.detectedRound ? null : [strain], 'outbreak');
+      addEvent(match, s.detectedRound ? text : `Undetected: ${text}`, s.detectedRound ? null : [strain], 'outbreak',
+        s.detectedRound ? { headline: `${s.name.toUpperCase()} LANDS IN ${REGION[region].name.toUpperCase()}: first cases in ${COUNTRY[country].name}`, region, country } : { region, country });
     }
   }
 }
@@ -121,7 +122,8 @@ export function detect(match, strain, by) {
   if (s.detectedRound || !s.seeded) return false;
   s.detectedRound = match.round;
   s.detectedBy = by;
-  addEvent(match, `New strain detected${by ? ` by ${by}` : ''}: ${s.name}, present in ${countriesInfected(match.world.outbreak, strain)} countries. Cure research can begin.`, null, 'major');
+  addEvent(match, `New strain detected${by ? ` by ${by}` : ''}: ${s.name}, present in ${countriesInfected(match.world.outbreak, strain)} countries. Cure research can begin.`, null, 'major',
+    { headline: `NEW BUG ALERT: ${s.name.toUpperCase()} confirmed in ${countriesInfected(match.world.outbreak, strain)} countries`, breaking: true });
   return true;
 }
 
@@ -138,7 +140,8 @@ export function evolve(match, player, trait) {
   s.ep -= cost;
   s.traits[trait] = level + 1;
   report(match, player.org, `${player.name} evolved ${TRAITS[trait].label} to level ${level + 1}.`);
-  if (s.detectedRound) addEvent(match, `${s.name} has mutated: ${TRAITS[trait].label.toLowerCase()} increased.`, null, 'outbreak');
+  if (s.detectedRound) addEvent(match, `${s.name} has mutated: ${TRAITS[trait].label.toLowerCase()} increased.`, null, 'outbreak',
+    { headline: `${s.name.toUpperCase()} MUTATES: experts "mildly concerned" about ${TRAITS[trait].label.toLowerCase()}` });
   return s;
 }
 
@@ -150,14 +153,15 @@ export function research(match, org, strain, mult = 1) {
   const alarm = 1 + Math.min(2, countriesInfected(match.world.outbreak, strain) / 30);
   // Research is uncertain: each push yields 70-130% of its expected value.
   const luck = 0.7 + 0.6 * match.rng.next();
-  const gain = 2.33 * (1 - 0.1 * s.traits.resilience) * alarm * luck * mult;
+  const gain = 1.85 * (1 - 0.1 * s.traits.resilience) * alarm * luck * mult;
   s.cure = Math.min(CURE_NEEDED, s.cure + gain);
   s.cureCredit[org] += gain;
   if (s.cure >= CURE_NEEDED) {
     s.cured = true;
     s.curedRound = match.round;
     const lead = ALLIANCES.slice().sort((a, b) => s.cureCredit[b] - s.cureCredit[a])[0];
-    addEvent(match, `A cure for ${s.name} has been deployed worldwide. ${lead} led the research.`, null, 'major');
+    addEvent(match, `A cure for ${s.name} has been deployed worldwide. ${lead} led the research.`, null, 'major',
+      { headline: `CURE! ${s.name.toUpperCase()} BEATEN — ${lead} takes the credit`, breaking: true });
     for (const id of REGION_IDS) {
       if (regionInfection(match.world.outbreak, id, strain) >= 1) match.world.regions[id].pressure = clamp(match.world.regions[id].pressure - 10);
     }
@@ -196,7 +200,7 @@ export function advance(match, fraction) {
       if (PLAYABLE.every((c) => ob.infection[c.id][n] < INFECTED / 2)) {
         s.eradicated = true;
         for (const c of PLAYABLE) ob.infection[c.id][n] = 0;
-        addEvent(match, `${s.name} has been eradicated.`, null, 'major');
+        addEvent(match, `${s.name} has been eradicated.`, null, 'major', { headline: `${s.name.toUpperCase()} WIPED OFF THE MAP`, breaking: true });
       }
       continue;
     }

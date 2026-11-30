@@ -185,7 +185,7 @@ export function applyOps(match, ops) {
       }
       case 'quarantine':
         w.outbreak.quarantine[reg] = o.org;
-        addEvent(match, `${o.org} placed ${rname(reg)} under quarantine.`, null, 'outbreak');
+        addEvent(match, `${o.org} placed ${rname(reg)} under quarantine.`, null, 'outbreak', { headline: `${rname(reg).toUpperCase()} SEALED OFF by ${o.org}`, region: reg });
         log(o, true, `quarantined ${rname(reg)}.`);
         break;
       case 'lift':
@@ -255,7 +255,7 @@ export function applyOps(match, ops) {
           org.reputation = clamp(org.reputation + 5);
           match.history.accusations.push({ round, by: o.playerId, target: o.target, correct: true });
           addEvent(match, `An internal investigation exposed ${target.name} as an agent of ${target.secret.doubleAgent.network}.`, [o.org, target.secret.doubleAgent.network]);
-          addEvent(match, `A double agent inside ${o.org} has been exposed.`, null, 'major');
+          addEvent(match, `A double agent inside ${o.org} has been exposed.`, null, 'major', { headline: `MOLE UNMASKED inside ${o.org}`, breaking: true });
           log(o, true, `accusation against ${target?.name} confirmed.`);
         } else {
           org.reputation = clamp(org.reputation - 5);
@@ -336,14 +336,15 @@ function collapseAndRecovery(match) {
       if (was) for (const cid of REGION[id].members) w.influence[cid][was] = clamp(w.influence[cid][was] - 10);
       for (const n of NETWORKS) if (r.cells[n] > 0) w.orgs[n].funds += 2;
       match.history.collapses.push({ round: match.round, region: id, controller: was });
-      addEvent(match, `${rname(id)} has collapsed into emergency administration${was ? ` (${was} loses influence)` : ''}.`, null, 'major');
+      addEvent(match, `${rname(id)} has collapsed into emergency administration${was ? ` (${was} loses influence)` : ''}.`, null, 'major',
+        { headline: `${rname(id).toUpperCase()} COLLAPSES — emergency rule declared`, region: id, breaking: true });
     } else if (r.collapsed && r.collapsedRound < match.round) {
       if (r.recovery >= RECOVERY.progress && r.stability >= RECOVERY.stability && r.pressure <= RECOVERY.pressure) {
         r.collapsed = false;
         r.recovery = 0;
         r.stability = Math.max(r.stability, 40);
         match.history.recoveries.push({ round: match.round, region: id });
-        addEvent(match, `${rname(id)} has recovered from collapse.`, null, 'major');
+        addEvent(match, `${rname(id)} has recovered from collapse.`, null, 'major', { headline: `${rname(id).toUpperCase()} RISES FROM THE ASHES`, region: id });
       }
     }
   }
@@ -406,10 +407,9 @@ function advance(match) {
   if (newEpoch !== match.epoch) {
     match.epoch = newEpoch;
     const e = EPOCHS[newEpoch - 1];
-    addEvent(match, `Epoch ${['I', 'II', 'III', 'IV'][newEpoch - 1]} — ${e.name}. ${e.summary}`, null, 'epoch');
+    addEvent(match, `Epoch ${['I', 'II', 'III', 'IV'][newEpoch - 1]} — ${e.name}. ${e.summary}`, null, 'epoch', { headline: `A NEW ERA: ${e.name.toUpperCase()}` });
   }
   match.nextModifiers = {};
-  if (match.round >= 4 && (match.epoch >= 3 || match.round % 2 === 0)) drawGlobalEvent(match);
   match.modifiers = match.nextModifiers;
   match.nextModifiers = {};
   match.phase = CEASEFIRE_CYCLES.includes(match.round) ? 'ceasefire' : 'live';

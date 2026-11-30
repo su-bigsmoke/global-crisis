@@ -18,6 +18,7 @@ import { aiAct, aiConsiderTreaty } from './engine/ai.js';
 import { createTeams, teamsTick, moveTeam } from './engine/teams.js';
 import { flashpointTick, scheduleNext, answer as answerFlashpoint } from './engine/flashpoints.js';
 import { addEvent } from './engine/events.js';
+import { scheduleWorldEvent, worldEventsTick, decide as decideWorldEvent } from './engine/worldevents.js';
 import { channelAllowed } from './engine/view.js';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -190,6 +191,7 @@ export class Match {
     this.lastTickAt = t;
     this.nextTickAt = t + TICK_SECONDS * 1000;
     scheduleNext(this);
+    scheduleWorldEvent(this);
     addEvent(this, `The crisis begins. Epoch I — ${EPOCHS[0].name}. ${EPOCHS[0].summary}`, null, 'epoch');
     this.touch();
   }
@@ -203,7 +205,8 @@ export class Match {
     for (const o of this.ops) if (!o.done) { o.startAt += ms; o.endAt += ms; }
     for (const t of this.world?.teams ?? []) if (t.dest) { t.departAt += ms; t.arriveAt += ms; }
     for (const f of this.flashpoints) if (f.status === 'open') { f.createdAt += ms; f.expiresAt += ms; }
-    for (const k of ['cycleEndsAt', 'nextFlashAt', 'nextTickAt']) if (this[k]) this[k] += ms;
+    for (const e of this.worldEvents ?? []) if (e.status === 'open') { e.createdAt += ms; e.endsAt += ms; }
+    for (const k of ['cycleEndsAt', 'nextFlashAt', 'nextTickAt', 'nextWorldEventAt']) if (this[k]) this[k] += ms;
     for (const p of this.players) if (p.nextAiAt) p.nextAiAt += ms;
     const st = this.world?.status;
     if (st) {
@@ -346,6 +349,7 @@ export class Match {
       changed = true;
     }
     if (flashpointTick(this)) changed = true;
+    if (worldEventsTick(this)) changed = true;
     // AI delegates act continuously.
     for (const p of this.players) {
       if (!p.isAI || now < (p.nextAiAt ?? 0)) continue;
@@ -360,6 +364,11 @@ export class Match {
   order(player, action, target) { this.touch(); return startOp(this, player, action, target); }
   cancel(player, id) { this.touch(); cancelOp(this, player, id); }
   move(player, teamId, region) { this.touch(); return moveTeam(this, player, teamId, region); }
+  decide(player, eventId, option) {
+    if (this.phase === 'finished') throw new Error('The match is over.');
+    this.touch();
+    return decideWorldEvent(this, player, eventId, option);
+  }
 
   propose(player, terms) {
     const t = proposeTreaty(this, player, terms);

@@ -11,6 +11,7 @@ import { suggestions } from './ai.js';
 import { canSeeTeam } from './teams.js';
 import { runningOps } from './orders.js';
 import { CP_MAX, CP_REGEN_SECONDS } from '../../shared/rules.js';
+import { worldEventsView } from './worldevents.js';
 
 export const channelAllowed = (player, channel) => {
   if (channel === 'global') return true;
@@ -178,6 +179,7 @@ export function playerView(match, player) {
     ops,
     teams,
     flashpoints,
+    worldEvents: match.world ? worldEventsView(match, player) : [],
     treaties: match.treaties.filter((t) => canSeeTreaty(match, t, org)).map((t) => ({
       ...t, known: !t.parties.includes(org) && t.visibility === 'secret',
     })),

@@ -32,8 +32,9 @@ export function pathBetween(a: string, b: string): string[] {
   return [a, b];
 }
 
-export const travelSeconds = (view: View | null, from: string, to: string) =>
-  Math.round((pathBetween(from, to).length - 1) * (HOP_SECONDS as number) * speed(view));
+export const travelSeconds = (view: View | null, from: string, to: string, kind?: string) =>
+  Math.round((pathBetween(from, to).length - 1) * (HOP_SECONDS as number) * speed(view) * (kind === 'response' ? 0.5 : 1));
+export const answers = (kind: string, fp: { team: string }) => kind === fp.team || kind === 'response';
 
 /** The region an action lands in (for region and country targets). */
 export function actionRegion(action: string, target: string | null) {
@@ -56,7 +57,7 @@ export function opSeconds(view: View, action: string, target: string | null) {
   return { secs: Math.round(d.secs * speed(view) * (onSite ? 0.6 : 1)), onSite };
 }
 
-export const teamGlyph = (t: Pick<Team, 'kind'>) => ({ intel: 'I', medical: '+', stabilisation: 'S', agent: 'A' } as Record<string, string>)[t.kind] ?? '•';
+export const teamGlyph = (t: Pick<Team, 'kind'>) => ({ intel: 'I', medical: '+', stabilisation: 'S', agent: 'A', response: 'R' } as Record<string, string>)[t.kind] ?? '•';
 
 export function targetName(view: View, o: { action: string; target: string | null }) {
   const t = ACTION_DEFS[o.action]?.target;

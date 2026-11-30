@@ -79,7 +79,8 @@ export function denounceTreaty(match, player, id) {
   const other = t.parties.find((p) => p !== player.org);
   if (t.visibility === 'public') markHostile(match, player.org, other);
   addEvent(match, `${player.org} denounced its ${TREATY_KINDS[t.kind].label.toLowerCase()} with ${other}.`,
-    t.visibility === 'public' ? null : t.parties);
+    t.visibility === 'public' ? null : t.parties, 'info',
+    t.visibility === 'public' ? { headline: `BETRAYAL! ${player.org} tears up its ${TREATY_KINDS[t.kind].label.toLowerCase()} with ${other}`, breaking: true } : null);
 }
 
 export const activeTreaties = (match, org, kind) =>
@@ -108,7 +109,7 @@ export function breachTreaty(match, t, offender, reason) {
   const text = `${offender} breached its ${TREATY_KINDS[t.kind].label.toLowerCase()} with ${victim}: ${reason}. Penalty paid: ${paid} funds.`;
   if (t.visibility === 'public') {
     markHostile(match, offender, victim);
-    addEvent(match, text, null);
+    addEvent(match, text, null, 'info', { headline: `PACT BROKEN: ${offender} double-crosses ${victim}` });
   } else {
     addEvent(match, `Secret ${text}`, t.parties);
   }
@@ -174,7 +175,8 @@ export function leakTreaty(match, t, cause) {
   t.visibility = 'public';
   t.leaked = true;
   const w = match.world;
-  addEvent(match, `Exposed by ${cause}: a secret ${TREATY_KINDS[t.kind].label.toLowerCase()} between ${t.parties[0]} and ${t.parties[1]}.`, null);
+  addEvent(match, `Exposed by ${cause}: a secret ${TREATY_KINDS[t.kind].label.toLowerCase()} between ${t.parties[0]} and ${t.parties[1]}.`, null, 'major',
+    { headline: `SECRET DEAL EXPOSED: ${t.parties[0]} and ${t.parties[1]} caught red-handed`, breaking: true });
   const alliance = t.parties.find((p) => ALLIANCES.includes(p));
   const network = t.parties.find((p) => NETWORKS.includes(p));
   if (alliance && network) {

@@ -75,7 +75,7 @@ export const LiveLayer = memo(function LiveLayer({ view, px, deploy, hover, onTe
       <g className="deploy-preview">
         <polyline points={pts.map((p) => p.join(',')).join(' ')} fill="none" stroke="#fff" strokeWidth={2 * px} strokeDasharray={`${6 * px} ${5 * px}`} className="march" style={{ ['--d' as string]: `${-22 * px}` }} />
         <circle cx={end[0]} cy={end[1]} r={12 * px} fill="none" stroke="#fff" strokeWidth={1.5 * px} className="target-pulse" />
-        <text x={end[0]} y={end[1] - 16 * px} fontSize={12 * px} textAnchor="middle" className="map-label strong">{travelSeconds(view, from, hover)}s</text>
+        <text x={end[0]} y={end[1] - 16 * px} fontSize={12 * px} textAnchor="middle" className="map-label strong">{travelSeconds(view, from, hover, tm.kind)}s</text>
       </g>
     );
   }

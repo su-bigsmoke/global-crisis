@@ -8,10 +8,10 @@ export const VERSION = '0.4.0';
 // resolves collapses and treaties and moves the epochs on. Actions start the moment they are clicked,
 // cost command points that refill over time, and take effect after a few seconds.
 export const CYCLE_SECONDS = { normal: 150, fast: 90 };
-export const CP_MAX = 4;
+export const CP_MAX = 6;
 export const CP_START = 2;
-export const CP_REGEN_SECONDS = 60;           // at normal speed; scaled with the cycle length
-export const MAX_CONCURRENT_OPS = 2;           // per player
+export const CP_REGEN_SECONDS = 45;           // at normal speed; scaled with the cycle length
+export const MAX_CONCURRENT_OPS = 3;           // per player
 export const CEASEFIRE_SECONDS = 60;           // diplomacy-only windows; operations and the world pause
 export const CEASEFIRE_CYCLES = [4, 7, 10];
 export const HOP_SECONDS = 18;                 // field-team travel time per region border crossed
@@ -137,12 +137,17 @@ export const TEAMS = {
     { kind: 'intel', label: 'Intelligence team', icon: 'I', help: 'Builds intelligence coverage where it stands, spots agents and detects hidden strains on arrival.' },
     { kind: 'medical', label: 'Medical team', icon: 'M', help: 'Slows infection growth and treats cases in its region.' },
     { kind: 'stabilisation', label: 'Stabilisation team', icon: 'S', help: 'Raises stability and lowers crisis pressure in its region.' },
+    { kind: 'response', label: 'Rapid response team', icon: 'R', speed: 0.5, help: 'Moves twice as fast and answers any flashpoint, but has no lasting effect where it stands.' },
   ],
   network: [
     { kind: 'agent', label: 'Field agent', icon: 'A', help: 'Lets you organise cells anywhere it stands and protects local cells from counterintelligence.' },
     { kind: 'agent', label: 'Field agent', icon: 'A', help: 'Lets you organise cells anywhere it stands and protects local cells from counterintelligence.' },
+    { kind: 'agent', label: 'Field agent', icon: 'A', help: 'Lets you organise cells anywhere it stands and protects local cells from counterintelligence.' },
   ],
 };
+/** Hop-time multiplier for a team kind (rapid response teams move twice as fast). */
+export const teamSpeed = (kind) => (kind === 'response' ? 0.5 : 1);
+export const answersFlashpoint = (kind, fp) => kind === fp.team || kind === 'response';
 
 // ------------------------------------------------------------------ flashpoints
 export const FLASHPOINTS = [

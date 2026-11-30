@@ -89,7 +89,7 @@ export function Briefing({ view, onTour, onSkip }: { view: View; onTour: () => v
         <b className="brief-sub">How it plays — everything runs in real time</b>
         <ol className="brief-steps">
           <li><b>Command points refill.</b> You get one every {Math.round(view.you.cpSeconds)} seconds (up to {view.you.cpMax}). Spend them on operations: click a region or country on the map.</li>
-          <li><b>Operations take time.</b> Each one runs for 10–45 seconds and lands when its bar fills, visible on the map. Two at a time; cancel in the first 5 seconds for a refund.</li>
+          <li><b>Operations take time.</b> Each one runs for 10–45 seconds and lands when its bar fills, visible on the map. Three at a time; cancel in the first 5 seconds for a refund.</li>
           <li><b>Move your field teams.</b> {isNet
             ? 'Your two agents travel border to border. Wherever they stand you can organise cells, and they shield local cells from counterintelligence.'
             : 'Intelligence, medical and stabilisation teams travel border to border and work wherever they stand. Operations next to your own team run 40% faster.'}</li>
@@ -279,7 +279,7 @@ export function GuidePanel({ view, controls, secondsLeft, guide, act }: {
       ))}
       {recs.length > 0 && !(tutorial && next && !collapsed) && (
         <div className="guide-card recs">
-          <div className="guide-head" data-guide="recs"><b>Recommended moves</b><span className="guide-progress">{Math.floor(view.you.cp)} CP · {view.you.running}/2 running</span></div>
+          <div className="guide-head" data-guide="recs"><b>Recommended moves</b><span className="guide-progress">{Math.floor(view.you.cp)} CP · {view.you.running}/3 running</span></div>
           {recs.map((r) => (
             <div key={`${r.action}${r.team ?? ''}${r.target}`} className="rec">
               <div><b>{r.label}{r.target ? ` · ${targetName(r)}` : ''}</b><small>{r.why}</small></div>

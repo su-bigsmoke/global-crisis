@@ -1,7 +1,7 @@
 // Flashpoints: timed crises that pop up on the map. The first alliance to answer (with the right team
 // arriving, or the matching operation completing in the region) earns influence and reputation. If nobody
 // answers, the region takes the hit and any network agent on the spot profits.
-import { ALLIANCES, FLASHPOINTS, FLASHPOINT_EVERY, FLASHPOINT_SECONDS } from '../../shared/rules.js';
+import { ALLIANCES, FLASHPOINTS, FLASHPOINT_EVERY, FLASHPOINT_SECONDS, answersFlashpoint } from '../../shared/rules.js';
 import { COUNTRY, REGION, REGION_IDS } from '../data.js';
 import { clamp } from './world.js';
 import { addEvent, report } from './events.js';
@@ -38,22 +38,31 @@ function spawn(match) {
   let roll = match.rng.next() * weights.reduce((s, x) => s + x, 0);
   let region = pool[0];
   for (let i = 0; i < pool.length; i++) { roll -= weights[i]; if (roll <= 0) { region = pool[i]; break; } }
-  const def = match.rng.pick(FLASHPOINTS);
-  const country = REGION[region].members.slice().sort((a, b) => COUNTRY[b].population - COUNTRY[a].population)[0];
+  spawnFlashpoint(match, region, match.rng.pick(FLASHPOINTS));
+}
+
+/** Open a flashpoint (also used by world events, with a bigger `bonus` reward and penalty). */
+export function spawnFlashpoint(match, region, def, { country, bonus = 1, seconds = FLASHPOINT_SECONDS } = {}) {
+  const w = match.world;
+  if (match.flashpoints.some((f) => f.status === 'open' && f.region === region)) return null;
+  country ||= REGION[region].members.slice().sort((a, b) => COUNTRY[b].population - COUNTRY[a].population)[0];
   const place = COUNTRY[country].name;
   const t = nowOf(match);
   const fp = {
     id: `f${t.toString(36)}${match.flashpoints.length}`, kind: def.kind, region, country,
     title: def.title.replace('{place}', place), text: def.text.replace('{place}', place),
-    team: def.team, action: def.action, createdAt: t, expiresAt: t + scaled(match, FLASHPOINT_SECONDS) * 1000,
-    status: 'open', resolvedBy: null,
+    team: def.team, action: def.action, createdAt: t, expiresAt: t + scaled(match, seconds) * 1000,
+    status: 'open', resolvedBy: null, bonus,
   };
   match.flashpoints.push(fp);
   if (match.flashpoints.length > 30) match.flashpoints.splice(0, match.flashpoints.length - 30);
-  addEvent(match, `Flashpoint: ${fp.title}. First to respond gains influence.`, null, 'flashpoint');
+  const HEAD = { riots: 'STREETS ON FIRE in {p}', cluster: 'HOSPITALS OVERWHELMED in {p}', leak: 'SECRETS SPILL in {p}', strike: 'DOCKS DEAD: {p} ports grind to a halt', attack: 'CHAOS IN {p} after attack', coup: 'POWER GRAB in {p}' };
+  addEvent(match, `Flashpoint: ${fp.title}. First to respond gains influence.`, null, 'flashpoint',
+    { headline: (HEAD[fp.kind] ?? fp.title).replace('{p}', COUNTRY[fp.country]?.name ?? REGION[fp.region].name), region: fp.region, country: fp.country, breaking: true });
   // A team of the right kind already standing there answers at once.
-  const here = w.teams.find((x) => ALLIANCES.includes(x.org) && x.kind === fp.team && x.region === region && !x.dest);
+  const here = w.teams.find((x) => ALLIANCES.includes(x.org) && answersFlashpoint(x.kind, fp) && x.region === region && !x.dest);
   if (here) resolve(match, fp, here.org, `${here.label} already on site`);
+  return fp;
 }
 
 /** An alliance answered: by a team arriving or an operation completing. */
@@ -61,7 +70,7 @@ export function answer(match, { org, region, teamKind, action }) {
   if (!ALLIANCES.includes(org) || !match.flashpoints) return;
   for (const fp of match.flashpoints) {
     if (fp.status !== 'open' || fp.region !== region) continue;
-    if ((teamKind && teamKind === fp.team) || (action && action === fp.action)) {
+    if ((teamKind && answersFlashpoint(teamKind, fp)) || (action && action === fp.action)) {
       resolve(match, fp, org, teamKind ? 'team on site' : 'operation');
     }
   }
@@ -73,19 +82,22 @@ function resolve(match, fp, org, how) {
   fp.resolvedBy = org;
   fp.resolvedAt = nowOf(match);
   const r = w.regions[fp.region];
-  r.stability = clamp(r.stability + 8);
-  w.orgs[org].reputation = clamp(w.orgs[org].reputation + 4);
-  const top = REGION[fp.region].members.slice().sort((a, b) => COUNTRY[b].economicWeight - COUNTRY[a].economicWeight).slice(0, 2);
-  for (const c of top) w.influence[c][org] = clamp(w.influence[c][org] + 6);
-  addEvent(match, `${org} answered "${fp.title}" (${how}): reputation +4, influence +6 in ${top.map((c) => COUNTRY[c].name).join(' and ')}.`, null, 'flashpoint');
+  const b = fp.bonus ?? 1;
+  r.stability = clamp(r.stability + 8 * b);
+  w.orgs[org].reputation = clamp(w.orgs[org].reputation + 4 * b);
+  const top = REGION[fp.region].members.slice().sort((a, b2) => COUNTRY[b2].economicWeight - COUNTRY[a].economicWeight).slice(0, 2);
+  for (const c of top) w.influence[c][org] = clamp(w.influence[c][org] + 6 * b);
+  addEvent(match, `${org} answered "${fp.title}" (${how}): reputation +${4 * b}, influence +${6 * b} in ${top.map((c) => COUNTRY[c].name).join(' and ')}.`, null, 'flashpoint',
+    { headline: `${org} TO THE RESCUE in ${COUNTRY[fp.country]?.name ?? REGION[fp.region].name}`, region: fp.region, country: fp.country });
 }
 
 function expire(match, fp) {
   const w = match.world;
   fp.status = 'expired';
   const r = w.regions[fp.region];
-  r.stability = clamp(r.stability - 10);
-  r.pressure = clamp(r.pressure + 8);
+  const b = fp.bonus ?? 1;
+  r.stability = clamp(r.stability - 10 * b);
+  r.pressure = clamp(r.pressure + 8 * b);
   r.confidence = clamp(r.confidence - 6);
   const agents = w.teams.filter((x) => x.kind === 'agent' && x.region === fp.region && !x.dest);
   for (const a of agents) {
@@ -93,5 +105,6 @@ function expire(match, fp) {
     w.outbreak.strains[a.org].ep += 3;
     report(match, a.org, `Your agent exploited "${fp.title}": +4 funds, +3 evolution points.`);
   }
-  addEvent(match, `Nobody answered "${fp.title}". ${REGION[fp.region].name}: stability -10, pressure +8.`, null, 'flashpoint');
+  addEvent(match, `Nobody answered "${fp.title}". ${REGION[fp.region].name}: stability -${10 * b}, pressure +${8 * b}.`, null, 'flashpoint',
+    { headline: `ABANDONED: nobody came for ${COUNTRY[fp.country]?.name ?? REGION[fp.region].name}`, region: fp.region, country: fp.country });
 }
