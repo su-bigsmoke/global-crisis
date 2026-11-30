@@ -5,7 +5,8 @@ import {
   ALLIANCES, NETWORKS, ORG_IDS, MAX_PLAYERS, MIN_PLAYERS, MAX_PER_ORG, AP_PER_PLAYER,
   ORDER_SECONDS_DEFAULT, ORDER_SECONDS_MIN, ORDER_SECONDS_MAX, SUMMIT_SECONDS, epochOf, EPOCHS, TICK_SECONDS,
 } from '../shared/rules.js';
-import { advance as advanceOutbreak, tickFraction, roundSeconds, evolve } from './engine/outbreak.js';
+import { advance as advanceOutbreak, tickFraction, roundSeconds, evolve, assignStrains } from './engine/outbreak.js';
+import { STRAIN } from './data.js';
 import { makeRng } from './engine/rng.js';
 import { createWorld } from './engine/world.js';
 import { dealObjectives } from './engine/objectives.js';
@@ -56,6 +57,7 @@ export class Match {
     this.nextModifiers = {};
     this.history = { actions: [], breaches: [], collapses: [], recoveries: [], accusations: [], crisis: [] };
     this.outcome = null;
+    this.strainChoice = {};   // network -> roster id, chosen in the lobby
     this.createdAt = now();
     this.lastActivity = now();
     addEvent(this, 'Crisis watch established. Delegations are assembling.');
@@ -111,6 +113,17 @@ export class Match {
     this.touch();
   }
 
+  /** A delegate who has picked a network chooses its parody strain in the lobby. */
+  chooseStrain(player, kind) {
+    if (this.phase !== 'lobby') throw new Error('Strains are fixed once the match starts.');
+    if (!NETWORKS.includes(player.preferred)) throw new Error('Pick FTM or PLF first; only networks run strains.');
+    if (!STRAIN[kind]) throw new Error('Unknown strain.');
+    const other = NETWORKS.find((n) => n !== player.preferred);
+    if (this.strainChoice[other] === kind) throw new Error(`${other} has already chosen that strain.`);
+    this.strainChoice[player.preferred] = kind;
+    this.touch();
+  }
+
   updateSettings(player, { orderSeconds, aiFill }) {
     if (player.id !== this.hostId) throw new Error('Only the host can change settings.');
     if (this.phase !== 'lobby') throw new Error('Settings are locked after launch.');
@@ -156,6 +169,7 @@ export class Match {
     if (!this.settings.aiFill && humans < MIN_PLAYERS) throw new Error(`At least ${MIN_PLAYERS} players are needed without AI delegates.`);
     this.allocate();
     this.world = createWorld(this.rng);
+    assignStrains(this, this.strainChoice);
     dealObjectives(this);
     addEvent(this, `The crisis begins. Epoch I — ${EPOCHS[0].name}. ${EPOCHS[0].summary}`, null, 'epoch');
     this.enterOrders();

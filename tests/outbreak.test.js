@@ -91,7 +91,8 @@ test('evolution spends points, respects limits and is network-only', () => {
   assert.equal(s.ep, 0);
   assert.throws(() => m.evolve(players.PLF, 'spread'), /evolution points/);
   assert.throws(() => m.evolve(players.WATO, 'spread'), /Only networks/);
-  assert.equal(m.world.outbreak.strains.FTM.traits.stealth, 1, 'Ashfall starts with stealth');
+  assert.ok(m.world.outbreak.strains.FTM.kind && m.world.outbreak.strains.PLF.kind, 'both networks have a roster strain');
+  assert.notEqual(m.world.outbreak.strains.FTM.kind, m.world.outbreak.strains.PLF.kind);
 });
 
 test('undetected strains are invisible to everyone but their network', () => {
@@ -101,7 +102,8 @@ test('undetected strains are invisible to everyone but their network', () => {
   const ally = playerView(m, players.WATO).world.outbreak;
   const rival = playerView(m, players.PLF).world.outbreak;
   assert.ok(own.infection.KZ[0] > 0);
-  assert.equal(own.strains.FTM.name, 'Ashfall');
+  assert.equal(own.strains.FTM.name, m.world.outbreak.strains.FTM.name);
+  assert.ok(own.strains.FTM.parodyOf);
   assert.equal(ally.strains.FTM.hidden, true);
   assert.ok(!ally.infection.KZ, 'no infection data leaks');
   assert.equal(rival.strains.FTM.hidden, true);
@@ -133,4 +135,26 @@ test('a fully infected world ends the match immediately as a crisis', () => {
   resolve(m);
   assert.equal(m.phase, 'finished');
   assert.equal(m.outcome.global.side, 'crisis');
+});
+
+test('networks choose parody strains in the lobby; quirks apply at launch', async () => {
+  const { Match } = await import('../server/match.js');
+  const m = new Match({ seed: 1, now: () => 0 });
+  const a = m.addPlayer('a');
+  const b = m.addPlayer('b');
+  const c = m.addPlayer('c');
+  assert.throws(() => m.chooseStrain(a, 'smallfox'), /Pick FTM or PLF/);
+  m.chooseOrg(a, 'FTM');
+  m.chooseOrg(b, 'PLF');
+  m.chooseStrain(a, 'great-sweat');
+  assert.throws(() => m.chooseStrain(b, 'great-sweat'), /already chosen/);
+  m.chooseStrain(b, 'disco-fever');
+  m.chooseOrg(c, 'WATO');
+  m.start(a);
+  const s = m.world.outbreak.strains;
+  assert.equal(s.FTM.name, 'The Great British Sweat');
+  assert.equal(s.FTM.traits.stealth, 1);
+  assert.equal(s.PLF.name, 'Strasbourg Disco Fever');
+  assert.equal(s.PLF.traits.disruption, 1);
+  assert.throws(() => m.chooseStrain(a, 'smallfox'), /fixed/);
 });

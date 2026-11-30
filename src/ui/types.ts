@@ -66,6 +66,7 @@ export interface View {
   events?: GameEvent[];
   reports?: { round: number; text: string }[];
   outcome?: Outcome | null;
+  strainChoice?: Partial<Record<OrgId, string>>;
 }
 
 export interface WorldGeo {
@@ -77,7 +78,8 @@ export type Selection = { type: 'region'; id: string } | { type: 'country'; id: 
 export type Layer = 'outbreak' | 'political' | 'regions' | 'diplomacy' | 'trade' | 'threat' | 'intel' | 'infra';
 
 export interface StrainView {
-  network: OrgId; hidden?: boolean; name?: string; traits?: Record<string, number>; seeded: boolean;
+  network: OrgId; hidden?: boolean; name?: string; kind?: string; parodyOf?: string; era?: string; blurb?: string; quirk?: string;
+  traits?: Record<string, number>; seeded: boolean;
   ep?: number | null; origin?: string | null; detectedRound?: number | null; detectedBy?: OrgId | null;
   cure?: number; cureCredit?: Record<string, number>; cured?: boolean; eradicated?: boolean; countries?: number; share?: number;
 }

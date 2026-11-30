@@ -3,6 +3,7 @@ import geoMeta from '../../shared/geo/countries.json';
 import regionsFile from '../../shared/regions.json';
 import orgsFile from '../../shared/organisations.json';
 import routesFile from '../../shared/routes.json';
+import strainsFile from '../../shared/strains.json';
 import type { OrgId } from './types';
 
 export interface CountryMeta {
@@ -26,6 +27,8 @@ export const REGIONS = (regionsFile as { regions: RegionMeta[] }).regions;
 export const REGION: Record<string, RegionMeta> = Object.fromEntries(REGIONS.map((r) => [r.id, r]));
 export const ORGS = (orgsFile as { organisations: OrgMeta[] }).organisations;
 export const ORG: Record<string, OrgMeta> = Object.fromEntries(ORGS.map((o) => [o.id, o]));
+export interface StrainMeta { id: string; name: string; parodyOf: string; era: string; blurb: string; quirk: string }
+export const STRAINS = (strainsFile as { strains: StrainMeta[] }).strains;
 export const ROUTES = (routesFile as { routes: { id: string; name: string; kind: string; regions: string[] }[] }).routes;
 
 /** Bounding box of a region in map units. */

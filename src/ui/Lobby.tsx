@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Act } from './App';
 import type { Selection, View, WorldGeo } from './types';
-import { ORGS } from './data';
+import { ORGS, STRAINS } from './data';
 import { WorldMap } from './map/WorldMap';
 import { Icon } from './Icons';
 
@@ -44,6 +44,27 @@ export function Lobby({ view, geo, act, leave }: { view: View; geo: WorldGeo | n
               );
             })}
           </div>
+          {(myChoice === 'FTM' || myChoice === 'PLF') && (
+            <>
+              <div className="eyebrow">Choose your strain</div>
+              <p className="muted small">Parodies of historical outbreaks. Fictional, abstract, and each with one quirk. If you do not choose, you get a random one.</p>
+              <div className="strain-picks">
+                {STRAINS.map((s) => {
+                  const mine = view.strainChoice?.[myChoice] === s.id;
+                  const other = Object.entries(view.strainChoice ?? {}).find(([n, k]) => n !== myChoice && k === s.id)?.[0];
+                  return (
+                    <button key={s.id} className={`strain-pick ${mine ? 'chosen' : ''}`} disabled={!!other}
+                      onClick={() => act('chooseStrain', { kind: s.id })} title={s.blurb}>
+                      <b>{s.name}</b>
+                      <small>after {s.parodyOf}, {s.era}</small>
+                      <span>{s.quirk}</span>
+                      {other && <em>taken by {other}</em>}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
           <div className="eyebrow">Delegates</div>
           <ul className="roster">
             {humans.map((p) => (

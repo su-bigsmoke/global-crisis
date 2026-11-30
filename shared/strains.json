@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "notes": "Parody strains inspired by historical outbreaks. Fictional and abstract: each is described only by game statistics and one small quirk. Modern pandemics are deliberately excluded.",
+  "strains": [
+    {
+      "id": "bleak-death", "name": "The Bleak Death", "parodyOf": "the Black Death", "era": "1347",
+      "blurb": "Travels by caravan and very questionable shipping. Fond of ports, rats and the general mood of the fourteenth century.",
+      "quirk": "Spreads 50% faster along trade routes.", "perk": { "routeMult": 1.5 }
+    },
+    {
+      "id": "russian-flew", "name": "The Russian Flew", "parodyOf": "the 'Russian' flu", "era": "1889",
+      "blurb": "History's first pandemic to ride the railways. This one has upgraded to business class.",
+      "quirk": "Twice as likely to hop between air hubs.", "perk": { "airMult": 2 }
+    },
+    {
+      "id": "great-sweat", "name": "The Great British Sweat", "parodyOf": "the English sweating sickness", "era": "1485",
+      "blurb": "Turns up every few summers, ruins the season, then vanishes without explanation. Nobody has ever found it.",
+      "quirk": "Starts with Stealth 1.", "perk": { "traits": { "stealth": 1 } }
+    },
+    {
+      "id": "disco-fever", "name": "Strasbourg Disco Fever", "parodyOf": "the Strasbourg dancing plague", "era": "1518",
+      "blurb": "Victims simply cannot stop dancing. Offices empty, ministries waltz, productivity collapses to a four-on-the-floor beat.",
+      "quirk": "Starts with Disruption 1.", "perk": { "traits": { "disruption": 1 } }
+    },
+    {
+      "id": "justinians-pledge", "name": "Justinian's Pledge", "parodyOf": "the Plague of Justinian", "era": "541",
+      "blurb": "An imperial affliction with the patience of a Byzantine tax office. Files every appeal in triplicate and outlasts them all.",
+      "quirk": "Starts with Resilience 1.", "perk": { "traits": { "resilience": 1 } }
+    },
+    {
+      "id": "cholerical", "name": "Cholerical", "parodyOf": "the cholera pandemics", "era": "1817",
+      "blurb": "Follows rivers, wells and frayed tempers downstream. Everyone it touches becomes deeply irritable about plumbing.",
+      "quirk": "Crosses land borders 40% faster.", "perk": { "borderMult": 1.4 }
+    },
+    {
+      "id": "smallfox", "name": "Smallfox", "parodyOf": "smallpox", "era": "1520",
+      "blurb": "Small, sly and remarkably determined. History says it was beaten once; Smallfox has not read that chapter.",
+      "quirk": "Grows 15% faster inside countries.", "perk": { "growthMult": 1.15 }
+    },
+    {
+      "id": "antonine-plaque", "name": "The Antonine Plaque", "parodyOf": "the Antonine Plague", "era": "165",
+      "blurb": "Marched home with a Roman legion and never left. Now polishes its reputation with everyone else's economy.",
+      "quirk": "Earns 25% more evolution points.", "perk": { "epMult": 1.25 }
+    }
+  ]
+}

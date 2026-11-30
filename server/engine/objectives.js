@@ -45,11 +45,11 @@ export const ORG_OBJECTIVES = {
     },
   },
   FTM: {
-    text: 'Ashfall reaches at least 35 countries at its peak.',
+    text: 'The FTM strain reaches at least 35 countries at its peak.',
     progress: (w) => Math.min(1, Math.max(countriesInfected(w.outbreak, 'FTM'), w.outbreak.strains.FTM.peakCountries) / 35),
   },
   PLF: {
-    text: 'Nightglass affects 20% or more of 4 regions on trade routes.',
+    text: 'The PLF strain affects 20% or more of 4 regions on trade routes.',
     progress: (w) => Math.min(1, [...ROUTE_REGIONS].filter((id) => regionInfection(w.outbreak, id, 'PLF') >= 20).length / 4),
   },
 };

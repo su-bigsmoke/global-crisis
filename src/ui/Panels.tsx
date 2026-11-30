@@ -480,6 +480,7 @@ export function OutbreakPanel({ view, act, focusRegion }: { view: View; act: Act
       {own && (
         <div className="strain-card own" style={{ ['--c' as string]: STRAIN_COLOR[me] }}>
           <div className="strain-head"><b>{own.name ?? 'Your strain'}</b><span className="ep">{own.ep ?? 0} EP</span></div>
+          {own.parodyOf && <p className="parody">After {own.parodyOf}, {own.era}. {own.blurb} <b>{own.quirk}</b></p>}
           {!own.seeded ? (
             <p className="small">Not released yet. Select a country in a region where you hold a cell and order <b>Seed outbreak</b> (free the first time). If you do not, your handlers release it after round 1.</p>
           ) : (
@@ -512,6 +513,7 @@ export function OutbreakPanel({ view, act, focusRegion }: { view: View; act: Act
         return (
           <div key={n} className="strain-card" style={{ ['--c' as string]: STRAIN_COLOR[n] }}>
             <div className="strain-head"><b>{s.name}</b><span className="muted small">{n}{s.origin ? ` · origin ${COUNTRY[s.origin]?.name}` : ''}</span></div>
+            {s.parodyOf && <p className="parody">After {s.parodyOf}, {s.era}. {s.blurb} <b>{s.quirk}</b></p>}
             <p className="small muted">{s.countries} countries · {s.share}% of the world · {s.detectedRound ? `detected round ${s.detectedRound}${s.detectedBy ? ` by ${s.detectedBy}` : ''}` : ''}{s.eradicated ? ' · eradicated' : ''}</p>
             <div className="trait-line">{Object.entries(TRAIT_DEFS).map(([id, t]) => <span key={id}>{t.label} {s.traits?.[id] ?? 0}</span>)}</div>
             <div className="cure-bar"><div className="meter-track"><i className="cure-fill" style={{ width: `${(100 * (s.cure ?? 0)) / CURE_NEEDED}%` }} /></div><b>{s.cured ? 'Cured' : `${Math.round(s.cure ?? 0)}%`}</b></div>

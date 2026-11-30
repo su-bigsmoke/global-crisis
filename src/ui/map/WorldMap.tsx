@@ -415,19 +415,19 @@ export function WorldMap({ geo, view, layer, selection, onSelect, focus }: Props
         <button onClick={() => zoomAt(1.4)} aria-label="Zoom out"><Icon name="minus" /></button>
         <button onClick={() => setVb(full)} aria-label="Reset view"><Icon name="reset" /></button>
       </div>
-      <Legend layer={layer} hasWorld={!!w} />
+      <Legend layer={layer} hasWorld={!!w} names={Object.fromEntries((w ? w.outbreak.columns : []).map((n) => [n, w!.outbreak.strains[n].hidden ? `Unknown ${n} strain` : `${w!.outbreak.strains[n].name} (${n})`]))} />
     </div>
   );
 }
 
-const Legend = memo(function Legend({ layer, hasWorld }: { layer: Layer; hasWorld: boolean }) {
+const Legend = memo(function Legend({ layer, hasWorld, names }: { layer: Layer; hasWorld: boolean; names: Record<string, string> }) {
   const sw = (bg: string, label: string, extra?: string) => (
     <span className="legend-item" key={label}><i style={{ background: bg }} className={extra} />{label}</span>
   );
   let items: JSX.Element[] = [];
   let title = LAYERS.find((l) => l.id === layer)?.label ?? '';
   if (layer === 'outbreak') {
-    items = [sw(`linear-gradient(90deg,#3a2028,${STRAIN_COLOR.FTM})`, 'Ashfall (FTM)', 'wide'), sw(`linear-gradient(90deg,#3a2030,${STRAIN_COLOR.PLF})`, 'Nightglass (PLF)', 'wide'),
+    items = [sw(`linear-gradient(90deg,#3a2028,${STRAIN_COLOR.FTM})`, names.FTM ?? 'FTM strain', 'wide'), sw(`linear-gradient(90deg,#3a2030,${STRAIN_COLOR.PLF})`, names.PLF ?? 'PLF strain', 'wide'),
       sw('#26303b', 'No known cases'), sw('repeating-linear-gradient(90deg,#9fb3cc 0 5px,transparent 5px 8px)', 'Quarantine', 'line'),
       sw('radial-gradient(circle,#ff7a7a,transparent 70%)', 'Hotspot')];
     title += ' — strains you know about';

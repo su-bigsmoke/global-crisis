@@ -351,3 +351,13 @@ p { line-height: 1.5; }
 .meter-track i { transition: width .6s ease; }
 @media (max-width: 960px) { .ticker { right: 56px; left: 8px; } .round-banner b { font-size: 20px; } }
 @media (max-width: 560px) { .trait-grid { grid-template-columns: 1fr; } }
+.parody { font-size: 12px; color: #c9d4e2; font-style: italic; margin: 4px 0 6px; line-height: 1.45; }
+.parody b { font-style: normal; color: #ffe3a3; font-weight: 600; }
+.strain-picks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+.strain-pick { text-align: left; background: #0c1624; border: 1px solid var(--line2); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.strain-pick b { font-size: 12px; color: #ffd9dc; }
+.strain-pick small { font-size: 10px; color: var(--muted); font-style: italic; }
+.strain-pick span { font-size: 10.5px; color: #a9c5e8; }
+.strain-pick em { font: 10px var(--mono); color: var(--warn); font-style: normal; }
+.strain-pick.chosen { border-color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); background: #1d1016; }
+@media (max-width: 560px) { .strain-picks { grid-template-columns: 1fr; } }

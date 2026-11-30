@@ -1,6 +1,7 @@
 // Per-player projection of match state. Nothing secret leaves the server unless this viewer may see it.
 import { ALLIANCES, NETWORKS, ORG_IDS, EPOCHS, TICK_SECONDS } from '../../shared/rules.js';
 import { countriesInfected, strainShare, POP, WORLD_POP } from './outbreak.js';
+import { STRAIN } from '../data.js';
 import { canSeeTreaty, activeTreaties, partnerOf, publicRelations } from './diplomacy.js';
 import { visibleEvents } from './events.js';
 import { ORG_OBJECTIVES } from './objectives.js';
@@ -58,6 +59,7 @@ export function playerView(match, player) {
       doubleAgent: player.secret?.doubleAgent ?? null,
     },
     messages: match.messages.filter((m) => channelAllowed(player, m.channel)).slice(-150),
+    strainChoice: match.phase === 'lobby' ? match.strainChoice : undefined,
   };
   if (!w) return base;
 
@@ -113,7 +115,8 @@ export function playerView(match, player) {
     const s = ob.strains[n];
     if (!visible.includes(n)) { strains[n] = { network: n, hidden: true, seeded: s.seeded && n === org }; continue; }
     strains[n] = {
-      network: n, name: s.name, traits: s.traits, seeded: s.seeded,
+      network: n, name: s.name, kind: s.kind, parodyOf: STRAIN[s.kind]?.parodyOf, era: STRAIN[s.kind]?.era,
+      blurb: STRAIN[s.kind]?.blurb, quirk: STRAIN[s.kind]?.quirk, traits: s.traits, seeded: s.seeded,
       ep: n === org ? Math.floor(s.ep) : null,
       origin: n === org || s.detectedRound ? s.origin : null,
       detectedRound: s.detectedRound, detectedBy: s.detectedBy,

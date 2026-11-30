@@ -11,6 +11,7 @@ const regionsFile = load('regions.json');
 const orgsFile = load('organisations.json');
 const membershipFile = load('membership.json');
 const routesFile = load('routes.json');
+const strainsFile = load('strains.json');
 
 export const COUNTRIES = geo.countries;
 export const COUNTRY = Object.fromEntries(COUNTRIES.map((c) => [c.id, c]));
@@ -22,6 +23,8 @@ export const ORGS = orgsFile.organisations;
 export const ORG = Object.fromEntries(ORGS.map((o) => [o.id, o]));
 export const ROUTES = routesFile.routes;
 export const MEMBERSHIP = membershipFile;
+export const STRAINS = strainsFile.strains;
+export const STRAIN = Object.fromEntries(STRAINS.map((s) => [s.id, s]));
 
 /** Regions touched by at least one trade route. */
 export const ROUTE_REGIONS = new Set(ROUTES.flatMap((r) => r.regions));

@@ -6,12 +6,21 @@ All numbers live in `shared/rules.js` and `server/engine/*`. All organisations a
 
 The networks are the "Plague Inc" players. Each runs one rival strain; the alliances race to detect, contain and cure them.
 
-| | Ashfall (FTM) | Nightglass (PLF) |
+Each network picks a **parody strain** in the lobby (or gets a random one nobody else has). They are jokes on famous historical outbreaks, described only by game statistics plus one small quirk. Modern pandemics are deliberately excluded.
+
+| Strain | Parody of | Quirk |
 |---|---|---|
-| Identity | Starts with Stealth 1 (harder to trace) | Spreads 50% faster along trade routes |
+| The Bleak Death | the Black Death (1347) | Spreads 50% faster along trade routes. |
+| The Russian Flew | the 'Russian' flu (1889) | Twice as likely to hop between air hubs. |
+| The Great British Sweat | the English sweating sickness (1485) | Starts with Stealth 1. |
+| Strasbourg Disco Fever | the Strasbourg dancing plague (1518) | Starts with Disruption 1. |
+| Justinian's Pledge | the Plague of Justinian (541) | Starts with Resilience 1. |
+| Cholerical | the cholera pandemics (1817) | Crosses land borders 40% faster. |
+| Smallfox | smallpox (1520) | Grows 15% faster inside countries. |
+| The Antonine Plaque | the Antonine Plague (165) | Earns 25% more evolution points. |
 
 - **Release.** A network seeds its strain with *Seed outbreak* in a country of a region where it holds a cell (first seeding free, then 3 funds). Unseeded strains are released automatically after round 1 in the network's strongest region.
-- **Continuous spread.** The world advances every 5 seconds between turns; each round totals exactly one step of the model (resolution applies whatever the ticks have not). Per round: growth inside a country is logistic at 0.6 + 0.15 × Transmission (shared capacity with the rival strain, slowed by infrastructure); land borders pass 8 × infection% × (1 + 0.3 × Transmission); every country in a region receives 2 × the region's average; trade routes carry 3 × (Nightglass 4.5 ×) a region's average to the largest country of the next region; the 25 largest economies are air hubs with a random chance of flights to other hubs. A country counts as infected at 0.5%.
+- **Continuous spread.** The world advances every 5 seconds between turns; each round totals exactly one step of the model (resolution applies whatever the ticks have not). Per round: growth inside a country is logistic at 0.6 + 0.15 × Transmission (shared capacity with the rival strain, slowed by infrastructure); land borders pass 8 × infection% × (1 + 0.3 × Transmission); every country in a region receives 2 × the region's average; trade routes carry 3 × a region's average (more for The Bleak Death) to the largest country of the next region; the 25 largest economies are air hubs with a random chance of flights to other hubs. A country counts as infected at 0.5%.
 - **Effects.** Infection lowers stability (0.10 + 0.05 × Disruption per point of regional infection) and raises crisis pressure (0.12 + 0.05 × Disruption). Pressure eases back towards 20 by 10% a round when nothing feeds it.
 - **Evolution.** Strains earn evolution points continuously (2 + infected countries / 4 + 2 per collapsed region with the strain, per round) and spend them instantly on four traits (levels 1–4 cost 4, 7, 11, 16): Transmission, Stealth, Resilience, Disruption.
 - **Detection.** A strain is detected when it reaches 5 + 4 × Stealth countries, or when an alliance investigation reaches 50% coverage in a region with cases. Undetected strains are invisible to everyone but their network (no infection data is sent to other players).
@@ -139,10 +148,10 @@ Crisis index = average regional pressure + 4 × collapsed regions. World infecti
 
 **Winner selection** (`server/engine/victory.js`): sort by score, then regions held (networks: regions with 2+ cells), then reputation, then the fixed order WATO, EAC, SCC, CEC, FTM, PLF. The first is the single organisation winner. A negotiated co-winner is named only if the runner-up is within 2 points and has an active public accord with the winner. No other declarations exist, so contradictory victories are impossible.
 
-**Organisation objectives (public):** WATO hold North America and Northern Europe and control 4 regions; EAC control 4 regions with average infrastructure 65+; SCC control 5 regions with average stability 50+; CEC hold Russia and Eastern Europe, the Caucasus and Central Asia, and Western Europe or the Middle East; FTM: Ashfall reaches 35 countries at its peak; PLF: Nightglass affects 20%+ of 4 trade-route regions.
+**Organisation objectives (public):** WATO hold North America and Northern Europe and control 4 regions; EAC control 4 regions with average infrastructure 65+; SCC control 5 regions with average stability 50+; CEC hold Russia and Eastern Europe, the Caucasus and Central Asia, and Western Europe or the Middle East; FTM: its strain reaches 35 countries at its peak; PLF: its strain affects 20%+ of 4 trade-route regions.
 
 **Individual outcome:** each human has a secret personal objective (hold or stabilise a region, win a country, take part in two unbroken treaties, investigate four regions, keep reputation 65 with no breaches, lead the research on a cure; networks: strain in 30 countries, push a region to 70 pressure, stay below 30 exposure, broker alliance deals, see a region collapse; or the double-agent objective). Completed objectives are listed at the end.
 
 ## Balance notes
 
-Measured with 30 seeded all-AI matches (AI fills every seat, so this reflects the heuristics, not human play): organisation wins CEC 16, SCC 7, PLF 4, EAC 2, WATO 1, FTM 0; global outcomes stalemate 21, coalition 5, crisis 4. AI alliances research cures as soon as strains are detected, and AI networks evolve greedily, so both cures usually land by round 9–10. Human networks that invest in Stealth and Resilience should do far better. WATO and FTM are the weakest seats; CEC the strongest.
+Measured with 30 seeded all-AI matches (AI fills every seat, so this reflects the heuristics, not human play): organisation wins CEC 12, SCC 9, PLF 4, EAC 3, WATO 1, FTM 1; global outcomes stalemate 21, coalition 6, crisis 3 (strains assigned at random). AI alliances research cures as soon as strains are detected, and AI networks evolve greedily, so both cures usually land by round 9–10. Human networks that invest in Stealth and Resilience should do far better. WATO and FTM are the weakest seats; CEC the strongest.

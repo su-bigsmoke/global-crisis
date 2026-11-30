@@ -119,6 +119,7 @@ io.on('connection', (socket) => {
   });
 
   act('chooseOrg', (m, pl, { org }) => m.chooseOrg(pl, org));
+  act('chooseStrain', (m, pl, { kind }) => m.chooseStrain(pl, kind));
   act('settings', (m, pl, s) => m.updateSettings(pl, s));
   act('start', (m, pl) => m.start(pl));
   act('order', (m, pl, { action, target }) => ({ order: m.order(pl, action, target) }));

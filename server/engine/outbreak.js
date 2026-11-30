@@ -4,11 +4,10 @@
 import {
   ALLIANCES, NETWORKS, TRAITS, TRAIT_MAX, TRAIT_COST, CURE_NEEDED, INFECTED, TICK_SECONDS, SUMMIT_SECONDS,
 } from '../../shared/rules.js';
-import { COUNTRY, PLAYABLE, REGION, REGIONS, REGION_IDS, ROUTES } from '../data.js';
+import { COUNTRY, PLAYABLE, REGION, REGIONS, REGION_IDS, ROUTES, STRAINS, STRAIN } from '../data.js';
 import { clamp } from './world.js';
 import { addEvent, report } from './events.js';
 
-export const STRAIN_NAMES = { FTM: 'Ashfall', PLF: 'Nightglass' };
 
 /** Air hubs: the 25 largest economies. */
 export const HUBS = PLAYABLE.slice().sort((a, b) => b.gdpMillionsUsd - a.gdpMillionsUsd).slice(0, 25).map((c) => c.id);
@@ -22,9 +21,8 @@ export function createOutbreak() {
   const strains = {};
   for (const n of NETWORKS) {
     strains[n] = {
-      network: n, name: STRAIN_NAMES[n],
-      // Strain identities: Ashfall (FTM) starts harder to trace; Nightglass (PLF) rides trade routes.
-      traits: { ...Object.fromEntries(Object.keys(TRAITS).map((t) => [t, 0])), ...(n === 'FTM' ? { stealth: 1 } : {}) },
+      network: n, kind: null, name: `${n} strain`, perk: {},
+      traits: Object.fromEntries(Object.keys(TRAITS).map((t) => [t, 0])),
       ep: 4, seeded: false, origin: null, seededRound: null,
       detectedRound: null, detectedBy: null,
       cure: 0, cureCredit: Object.fromEntries(ALLIANCES.map((a) => [a, 0])), cured: false, curedRound: null,
@@ -38,6 +36,32 @@ export function createOutbreak() {
     progress: 0,
     feed: [],
   };
+}
+
+/** Give a network its parody strain from the roster (quirk included). */
+export function assignStrain(world, network, kind) {
+  const def = STRAIN[kind];
+  if (!def) throw new Error('Unknown strain.');
+  const s = world.outbreak.strains[network];
+  s.kind = def.id;
+  s.name = def.name;
+  s.perk = def.perk || {};
+  for (const [t, v] of Object.entries(s.perk.traits || {})) s.traits[t] = Math.max(s.traits[t], v);
+}
+
+/** At launch: each network gets its chosen strain, or a random one nobody else has. */
+export function assignStrains(match, choices = {}) {
+  const taken = new Set();
+  for (const n of NETWORKS) {
+    const want = choices[n];
+    if (want && STRAIN[want] && !taken.has(want)) { assignStrain(match.world, n, want); taken.add(want); }
+  }
+  for (const n of NETWORKS) {
+    if (match.world.outbreak.strains[n].kind) continue;
+    const pick = match.rng.pick(STRAINS.filter((s) => !taken.has(s.id)));
+    assignStrain(match.world, n, pick.id);
+    taken.add(pick.id);
+  }
 }
 
 // ------------------------------------------------------------------ statistics
@@ -173,7 +197,8 @@ export function advance(match, fraction) {
     }
     const spread = 1 + 0.3 * t.spread;
     // Growth inside each country (logistic, shared capacity with the rival strain).
-    const r = 0.6 + 0.15 * t.spread;
+    const pk = s.perk || {};
+    const r = (0.6 + 0.15 * t.spread) * (pk.growthMult || 1);
     for (const c of PLAYABLE) {
       const v = snap[c.id][n];
       if (v <= 0) continue;
@@ -188,7 +213,7 @@ export function advance(match, fraction) {
       if (v < 0.5) continue;
       for (const nb of COUNTRY[c.id].neighbors) {
         if (!PLAYABLE_SET.has(nb)) continue;
-        infect(match, nb, n, 8 * (v / 100) * spread * qf(ob, c.region) * qf(ob, COUNTRY[nb].region) * f);
+        infect(match, nb, n, 8 * (pk.borderMult || 1) * (v / 100) * spread * qf(ob, c.region) * qf(ob, COUNTRY[nb].region) * f);
       }
     }
     // Within a region (coasts and islands) and along trade routes.
@@ -203,7 +228,7 @@ export function advance(match, fraction) {
         if (avg[a] < 3) continue;
         for (const b of route.regions) {
           if (a === b) continue;
-          infect(match, LARGEST[b], n, (n === 'PLF' ? 4.5 : 3) * (avg[a] / 100) * spread * qf(ob, a) * qf(ob, b) * f);
+          infect(match, LARGEST[b], n, 3 * (pk.routeMult || 1) * (avg[a] / 100) * spread * qf(ob, a) * qf(ob, b) * f);
         }
       }
     }
@@ -211,7 +236,7 @@ export function advance(match, fraction) {
     for (const h of HUBS) {
       const v = snap[h][n];
       if (v < 3) continue;
-      const p = 0.6 * (v / 100) * spread * qf(ob, COUNTRY[h].region) * f;
+      const p = 0.6 * (pk.airMult || 1) * (v / 100) * spread * qf(ob, COUNTRY[h].region) * f;
       if (match.rng.chance(p)) {
         const target = match.rng.pick(HUBS.filter((x) => x !== h));
         infect(match, target, n, 0.8 * qf(ob, COUNTRY[target].region));
@@ -229,7 +254,7 @@ export function advance(match, fraction) {
     // Evolution points.
     const infected = countriesInfected(ob, n);
     const collapsedWith = REGION_IDS.filter((id) => w.regions[id].collapsed && regionInfection(ob, id, n) >= 1).length;
-    s.ep += (2 + infected / 4 + 2 * collapsedWith) * f;
+    s.ep += (2 + infected / 4 + 2 * collapsedWith) * (pk.epMult || 1) * f;
     s.peakCountries = Math.max(s.peakCountries, infected);
     s.peakShare = Math.max(s.peakShare, strainShare(ob, n));
     // Detection by spread.
