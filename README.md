@@ -1,6 +1,6 @@
-# GLOBAL CRISIS — v0.2.0
+# GLOBAL CRISIS — v0.3.0
 
-A browser-based, real-time multiplayer geopolitical strategy and social-deduction game played on an accurate map of Earth. Four fictional alliances and two fictional transnational networks compete over 22 real-world strategic regions through diplomacy, secret treaties, double agents and abstract crisis pressure.
+A browser-based, real-time multiplayer geopolitical strategy and social-deduction game played on an accurate map of Earth. Four fictional alliances and two fictional transnational networks compete over 22 real-world strategic regions through diplomacy, secret treaties and double agents, while each network spreads and evolves its own invented strain and the alliances race to detect, quarantine and cure it.
 
 All organisations, factions and threat mechanics are fictional and abstract.
 
@@ -8,6 +8,8 @@ All organisations, factions and threat mechanics are fictional and abstract.
 - Regions, country classification, alliance membership, data source and licence: [`docs/GEOGRAPHY.md`](docs/GEOGRAPHY.md)
 
 ## What is in this version
+
+New in 0.3: player-driven outbreak (two rival fictional strains seeded and evolved by the networks; per-country spread across land borders, regions, trade routes and air hubs; detection, quarantine and a per-strain cure race with research credit), a world that advances every 5 seconds between turns, and an animated map (outbreak layer, hotspot pulses, infection ripples, flight arcs, trade-route traffic, collapse shockwaves, cure waves, action pulses, round banner, news ticker).
 
 - Real world map: all Natural Earth 1:50m countries in the Equal Earth projection, bundled locally (no map service, no API key). Pan, wheel/pinch zoom, country and region selection.
 - 193 UN member states as playable countries with ISO codes; observer, partially recognised, disputed and dependent territories shown and classified, neutral.
@@ -29,7 +31,7 @@ Requires Node.js 20+ (22 recommended).
 ```bash
 npm install
 npm run dev        # Vite on :5173 (proxies Socket.IO) + server on :3000
-npm test           # 30 tests including a scripted 12-round match
+npm test           # 40 tests including a scripted 12-round match
 npm run build && npm start   # production-like on http://localhost:3000
 ```
 
@@ -37,7 +39,7 @@ npm run build && npm start   # production-like on http://localhost:3000
 
 Unchanged from before: Dockerfile build pack, port **3000**, health check `GET /health`.
 
-- `/health` returns `{"ok":true,"service":"global-crisis","version":"0.2.0","matches":N}`.
+- `/health` returns `{"ok":true,"service":"global-crisis","version":"0.3.0","matches":N}`.
 - The Docker build runs `npm run build` **and** `npm test`; if either fails the build fails and Coolify keeps the previous container running.
 - The image has a Docker `HEALTHCHECK`, runs as the `node` user and shuts down cleanly on SIGTERM.
 - No environment variables are required. Optional: `PORT` (default 3000), `MAX_MATCHES` (default 50).

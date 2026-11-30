@@ -1,6 +1,24 @@
-# GLOBAL CRISIS — rules specification (v0.2.0)
+# GLOBAL CRISIS — rules specification (v0.3.0)
 
-All numbers live in `shared/rules.js` and `server/engine/*`. All organisations and threat mechanics are fictional; "pressure" is an abstract crisis indicator, never a real pathogen or method.
+All numbers live in `shared/rules.js` and `server/engine/*`. All organisations and threat mechanics are fictional. The two strains are invented and described only by abstract game statistics (spread, stealth, resilience, disruption); there are no real organisms, methods or attack details.
+
+## Outbreak (v0.3)
+
+The networks are the "Plague Inc" players. Each runs one rival strain; the alliances race to detect, contain and cure them.
+
+| | Ashfall (FTM) | Nightglass (PLF) |
+|---|---|---|
+| Identity | Starts with Stealth 1 (harder to trace) | Spreads 50% faster along trade routes |
+
+- **Release.** A network seeds its strain with *Seed outbreak* in a country of a region where it holds a cell (first seeding free, then 3 funds). Unseeded strains are released automatically after round 1 in the network's strongest region.
+- **Continuous spread.** The world advances every 5 seconds between turns; each round totals exactly one step of the model (resolution applies whatever the ticks have not). Per round: growth inside a country is logistic at 0.6 + 0.15 × Transmission (shared capacity with the rival strain, slowed by infrastructure); land borders pass 8 × infection% × (1 + 0.3 × Transmission); every country in a region receives 2 × the region's average; trade routes carry 3 × (Nightglass 4.5 ×) a region's average to the largest country of the next region; the 25 largest economies are air hubs with a random chance of flights to other hubs. A country counts as infected at 0.5%.
+- **Effects.** Infection lowers stability (0.10 + 0.05 × Disruption per point of regional infection) and raises crisis pressure (0.12 + 0.05 × Disruption). Pressure eases back towards 20 by 10% a round when nothing feeds it.
+- **Evolution.** Strains earn evolution points continuously (2 + infected countries / 4 + 2 per collapsed region with the strain, per round) and spend them instantly on four traits (levels 1–4 cost 4, 7, 11, 16): Transmission, Stealth, Resilience, Disruption.
+- **Detection.** A strain is detected when it reaches 5 + 4 × Stealth countries, or when an alliance investigation reaches 50% coverage in a region with cases. Undetected strains are invisible to everyone but their network (no infection data is sent to other players).
+- **Cure race.** *Cure research* (1 AP, 2 funds) on a detected strain adds 10 × (1 − 0.12 × Resilience) to its cure; 100 deploys it worldwide (pressure −10 in affected regions). Cured strains recede 22 − 3 × Resilience points a round until eradicated. Each alliance's research credit counts for its score.
+- **Quarantine.** An alliance that controls a region, or holds 20%+ influence there, can quarantine it (1 AP, 1 fund): spread inside, into and out of it is cut by 70%, the region's income is halved and confidence falls 2 a round. The imposing alliance or the controller can lift it.
+- **Assistance** also cuts infection in the region by 20% (less against resilient strains).
+
 
 ## Match structure
 
@@ -47,11 +65,15 @@ All numbers live in `shared/rules.js` and `server/engine/*`. All organisations a
 | Stabilise | Alliance | 1 | 2 | Region | Stability +12 (CEC +16), confidence +5; halved in a collapsed region. |
 | Develop infrastructure | Alliance | 1 | 3 (EAC 2) | Region | Infrastructure +12. Infrastructure damps pressure growth (×(1 − infra/250)). Not in collapsed regions. |
 | Diplomatic outreach | Alliance | 1 | 2 | Country | Your influence +10 (SCC +12) × (0.6 + reputation/125); other alliances −3 unless you share an accord. |
-| International assistance | Alliance | 2 | 4 | Region | Stability +20, pressure −10, confidence +10, recovery +1 if collapsed; reputation +3 (+2 more in another alliance's region). |
-| Research | Alliance | 1 | 2 | — | Shared countermeasure +1. At 16 total it deploys: pressure −10 everywhere, then −3 every round. |
+| International assistance | Alliance | 2 | 4 | Region | Stability +20, pressure −10, confidence +10, infection −20%, recovery +1 if collapsed; reputation +3 (+2 more in another alliance's region). |
+| Cure research | Alliance | 1 | 2 | Detected strain | Cure +10 × (1 − 0.12 × Resilience); credit to your alliance. |
+| Quarantine region | Alliance | 1 | 1 | Region you control or hold 20%+ of | Spread cut 70%; half income; confidence −2/round. |
+| Lift quarantine | Alliance | 1 | 0 | Quarantined region | Reopens it. |
 | Recovery programme | Alliance | 1 | 2 | Collapsed region | Recovery +1. Free in emergency administration (as is Assistance). |
 | Internal investigation | Alliance | 1 | 0 | Teammate | Exposes a double agent (reputation +5) or, if wrong, reputation −5. |
 | Covert disclosure | Double agent | 1 | 0 | — | Passes your alliance's secret treaties and 3 funds to your network. 50% chance your team is warned. |
+| Seed outbreak | Network | 1 | 3 (first free) | Country in a region with your cell | Release your strain there (+3%, +1% under counterintelligence). |
+| Evolve (instant, any time) | Network | — | evolution points | Trait | +1 level. |
 | Organise cell | Network | 1 | 1 (0 in epoch I) | Region | +1 cell (max 5). Must border an existing cell region. |
 | Agitate | Network | 1 | 1 | Region with a cell | Pressure +(8 + 2×cells) (PLF +4 on trade routes), stability −(4 + cells), confidence −5, exposure +3. |
 | Conceal | Network | 1 | 0 | Region | Hidden from detection and counterintelligence this round (FTM also covers its strongest adjacent region); exposure −5. |
@@ -95,31 +117,32 @@ With 7+ humans, one alliance delegate in a two-delegate alliance is secretly mad
 
 ## Victory
 
-**Global outcome** (after round 12, or immediately if 8 regions are collapsed):
+**Global outcome** (after round 12, or immediately if 8 regions are collapsed or 65% of the world is infected):
 
-- `coalition` — crisis index ≤ 40 with the countermeasure deployed, or ≤ 32 without.
-- `crisis` — crisis index ≥ 55, or 5+ collapsed regions, or 8 collapsed at any time.
+- `coalition` — every seeded strain cured, or world infection 10% or less, **and** crisis index ≤ 46.
+- `crisis` — world infection 35%+, crisis index ≥ 55, or 5+ collapsed regions.
 - `stalemate` — otherwise.
 
-Crisis index = average regional pressure + 4 × collapsed regions.
+Crisis index = average regional pressure + 4 × collapsed regions. World infection = population-weighted share of all playable countries.
 
 **Organisation outcome** — every organisation gets a score on one scale:
 
 | Alliances | Networks |
 |---|---|
-| Control 0–30 (regions held vs starting regions + 1) + 0–10 (value held vs starting value) | Reach 0–25 (regions with cells / 8) + 0–10 (regions with 2+ cells / 4) |
-| Stability of held regions 0–15 | Average pressure where present 0–20 (60 = full) |
-| Aligned countries vs start 0–10 | Collapsed regions with cells 0–10 |
-| Reputation 0–10 | Secrecy (100 − exposure) 0–10 |
+| Control 0–25 (regions held vs starting regions + 1) + 0–5 (value held vs starting value) | Spread 0–25 (peak countries infected / 50) |
+| Stability of held regions 0–10 | Depth 0–10 (peak world share / 15%) |
+| Aligned countries vs start 0–10 | Cell regions 0–10 (/ 6) |
+| Reputation 0–5 | Collapsed regions with cells 0–10 (/ 2) |
+| Cure credit 0–15 (share of all cure research) | Secrecy 0–5; strain still uncured at the end +8 |
 | Global outcome +10 coalition / −10 crisis | Global outcome +10 crisis / −10 coalition |
 | Objective progress 0–15, accords +3 each, breaches −5 each | same |
 
 **Winner selection** (`server/engine/victory.js`): sort by score, then regions held (networks: regions with 2+ cells), then reputation, then the fixed order WATO, EAC, SCC, CEC, FTM, PLF. The first is the single organisation winner. A negotiated co-winner is named only if the runner-up is within 2 points and has an active public accord with the winner. No other declarations exist, so contradictory victories are impossible.
 
-**Organisation objectives (public):** WATO hold North America and Northern Europe and control 4 regions; EAC control 4 regions with average infrastructure 65+; SCC control 5 regions with average stability 50+; CEC hold Russia and Eastern Europe, the Caucasus and Central Asia, and Western Europe or the Middle East; FTM cells in 7 regions; PLF pressure 60+ in 4 trade-route regions with its cells.
+**Organisation objectives (public):** WATO hold North America and Northern Europe and control 4 regions; EAC control 4 regions with average infrastructure 65+; SCC control 5 regions with average stability 50+; CEC hold Russia and Eastern Europe, the Caucasus and Central Asia, and Western Europe or the Middle East; FTM: Ashfall reaches 35 countries at its peak; PLF: Nightglass affects 20%+ of 4 trade-route regions.
 
-**Individual outcome:** each human has a secret personal objective (hold or stabilise a region, win a country, take part in two unbroken treaties, investigate four regions, keep reputation 65 with no breaches; networks: spread to six regions, push a region to 70 pressure, stay below 30 exposure, broker alliance deals, see a region collapse; or the double-agent objective). Completed objectives are listed at the end.
+**Individual outcome:** each human has a secret personal objective (hold or stabilise a region, win a country, take part in two unbroken treaties, investigate four regions, keep reputation 65 with no breaches, lead the research on a cure; networks: strain in 30 countries, push a region to 70 pressure, stay below 30 exposure, broker alliance deals, see a region collapse; or the double-agent objective). Completed objectives are listed at the end.
 
 ## Balance notes
 
-Measured with `tests` and 30 seeded all-AI matches (AI fills every seat, so this reflects the heuristics, not human play): organisation wins FTM 14, CEC 6, SCC 5, PLF 4, EAC 1, WATO 0; global outcomes stalemate 19, crisis 7, coalition 4. AI alliances do not coordinate, so networks are stronger here than they should be against humans. WATO is the weakest seat and is the first thing to watch in human playtests.
+Measured with 30 seeded all-AI matches (AI fills every seat, so this reflects the heuristics, not human play): organisation wins CEC 16, SCC 7, PLF 4, EAC 2, WATO 1, FTM 0; global outcomes stalemate 21, coalition 5, crisis 4. AI alliances research cures as soon as strains are detected, and AI networks evolve greedily, so both cures usually land by round 9–10. Human networks that invest in Stealth and Resilience should do far better. WATO and FTM are the weakest seats; CEC the strongest.
