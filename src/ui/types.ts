@@ -1,0 +1,77 @@
+export type OrgId = 'WATO' | 'EAC' | 'SCC' | 'CEC' | 'FTM' | 'PLF';
+export type Phase = 'lobby' | 'summit' | 'orders' | 'finished';
+
+export interface PlayerPublic {
+  id: string; name: string; org: OrgId | null; role: string | null; isAI: boolean;
+  connected: boolean; ready: boolean; exposed: boolean; isHost: boolean; preferred: OrgId | null;
+}
+
+export interface Objective { kind: string; text: string; region?: string; country?: string; network?: OrgId }
+
+export interface You {
+  id: string; name: string; org: OrgId | null; preferred: OrgId | null; role: string | null; ap: number; apUsed: number;
+  ready: boolean; exposed: boolean; objective: Objective | null; doubleAgent: { network: OrgId } | null;
+}
+
+export interface RegionView {
+  id: string; stability: number; infra: number; pressure: number; confidence: number;
+  collapsed: boolean; recovery: number; controller: OrgId | null; contested: boolean;
+  controlShare: Record<string, number>; value: number; intel: number;
+  cells: Partial<Record<OrgId, number>> | null;
+}
+
+export interface OrgView {
+  id: OrgId; reputation: number; research?: number; emergency: boolean; breaches: number; controlled: number;
+  funds: number | null; exposure: number | null; objective: { text: string; progress: number }; members: string[];
+}
+
+export interface Relation { a: OrgId; b: OrgId; kind: string; treaty?: string; round?: number }
+
+export interface Treaty {
+  id: string; kind: string; parties: [OrgId, OrgId]; proposer: OrgId; proposerName: string; terms: string;
+  duration: number; visibility: 'public' | 'secret'; transfer: Record<string, number>;
+  status: 'proposed' | 'active' | 'expired' | 'breached' | 'rejected' | 'denounced';
+  proposedRound: number; startRound: number | null; endRound: number | null; summit: boolean; leaked: boolean;
+  breachedBy: OrgId | null; known?: boolean;
+}
+
+export interface Order { id: string; round: number; playerId: string; org: OrgId; action: string; target: string | null; ap: number; funds: number }
+export interface GameEvent { round: number; text: string; to: OrgId[] | null; kind: string; at: number }
+export interface Message { id: string; channel: string; from: string; name: string; org: OrgId | null; text: string; round: number; at: number }
+
+export interface Outcome {
+  global: { side: 'coalition' | 'crisis' | 'stalemate' | null; reason: string; index: number; avgPressure: number; collapsed: number };
+  scores: Record<OrgId, { total: number; parts: Record<string, number> }>;
+  ranking: OrgId[]; winner: OrgId; coWinner: OrgId | null; reason: string; endedRound: number;
+  individuals: { playerId: string; name: string; org: OrgId; doubleAgent: OrgId | null; exposed: boolean; objective: string; completed: boolean }[];
+}
+
+export interface View {
+  code: string; phase: Phase; round: number; epoch: number; epochName?: string; deadline: number | null;
+  paused: boolean; serverNow: number;
+  settings: { orderSeconds: number; aiFill: boolean; hasPassword: boolean };
+  hostId: string; players: PlayerPublic[]; you: You; messages: Message[];
+  world?: {
+    regions: Record<string, RegionView>;
+    influence: Record<string, Record<string, number>>;
+    alignment: Record<string, { alliance: OrgId | null; contested: boolean; between?: OrgId[] }>;
+    orgs: Record<OrgId, OrgView>;
+    countermeasure: { deployed: boolean; research: number; needed: number };
+    crisis: { index: number; avgPressure: number; collapsed: number };
+    crisisHistory: { round: number; index: number; collapsed: number }[];
+    relations: Relation[];
+  };
+  orders?: Order[];
+  treaties?: Treaty[];
+  events?: GameEvent[];
+  reports?: { round: number; text: string }[];
+  outcome?: Outcome | null;
+}
+
+export interface WorldGeo {
+  width: number; height: number; sphere: string; graticule: string;
+  countries: Record<string, string>; regionOutlines: Record<string, string>;
+}
+
+export type Selection = { type: 'region'; id: string } | { type: 'country'; id: string } | null;
+export type Layer = 'political' | 'regions' | 'diplomacy' | 'trade' | 'threat' | 'intel' | 'infra';

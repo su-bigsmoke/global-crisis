@@ -1,0 +1,84 @@
+import { useState } from 'react';
+import type { Act } from './App';
+import type { Selection, View, WorldGeo } from './types';
+import { ORGS } from './data';
+import { WorldMap } from './map/WorldMap';
+import { Icon } from './Icons';
+
+export function Lobby({ view, geo, act, leave }: { view: View; geo: WorldGeo | null; act: Act; leave: () => void }) {
+  const [sel, setSel] = useState<Selection>(null);
+  const [copied, setCopied] = useState(false);
+  const me = view.players.find((p) => p.id === view.you.id);
+  const isHost = view.hostId === view.you.id;
+  const humans = view.players.filter((p) => !p.isAI);
+  const link = `${window.location.origin}/?join=${view.code}`;
+  const myChoice = view.you.preferred;
+
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* ignore */ }
+  };
+
+  return (
+    <div className="lobby">
+      <header className="topbar">
+        <div className="brand compact"><div className="brandmark"><Icon name="globe" /></div><b>GLOBAL <span>CRISIS</span></b></div>
+        <div className="top-status"><span className="live-dot" />Lobby · Room <b>{view.code}</b> · {humans.length}/10 delegates</div>
+        <button className="ghost" onClick={leave}>Leave</button>
+      </header>
+      <div className="lobby-grid">
+        <section className="panel lobby-side">
+          <div className="eyebrow">Choose your delegation</div>
+          <p className="muted small">Pick an organisation or leave it open: on launch, empty organisations are filled first, then extra delegates join alliances. Two delegates at most per organisation.</p>
+          <div className="org-cards">
+            {ORGS.map((o) => {
+              const who = humans.filter((p) => p.preferred === o.id);
+              return (
+                <button key={o.id} className={`org-card ${myChoice === o.id ? 'chosen' : ''}`} style={{ ['--c' as string]: o.color }}
+                  onClick={() => act('chooseOrg', { org: myChoice === o.id ? null : o.id })}>
+                  <span className="org-card-head"><i style={{ background: o.color }} /><b>{o.short}</b><small>{o.kind === 'network' ? 'Network' : 'Alliance'}</small></span>
+                  <span className="org-card-name">{o.name}</span>
+                  <span className="org-card-text">{o.tagline}</span>
+                  <span className="org-card-bonus">{o.bonus.effect}</span>
+                  <span className="org-card-who">{who.length ? who.map((p) => p.name).join(', ') : 'Open'}{who.length >= 2 ? ' · full' : ''}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="eyebrow">Delegates</div>
+          <ul className="roster">
+            {humans.map((p) => (
+              <li key={p.id}><i className={p.connected ? 'on' : ''} />{p.name}{p.isHost && <em>host</em>}<span>{p.preferred ?? 'auto'}</span></li>
+            ))}
+          </ul>
+        </section>
+        <main className="lobby-map">
+          <WorldMap geo={geo} view={null} layer="political" selection={sel} onSelect={setSel} focus={null} />
+        </main>
+        <section className="panel lobby-side">
+          <div className="eyebrow">Invite</div>
+          <div className="invite"><code>{view.code}</code><button className="ghost" onClick={copy}><Icon name="copy" /> {copied ? 'Copied' : 'Copy link'}</button></div>
+          <p className="muted small">{view.settings.hasPassword ? 'Password protected. Share the password separately.' : 'Anyone with the code can join.'}</p>
+          <div className="eyebrow">Match settings</div>
+          <div className="field">
+            <label htmlFor="ls">Round timer</label>
+            <select id="ls" disabled={!isHost} value={view.settings.orderSeconds} onChange={(e) => act('settings', { orderSeconds: Number(e.target.value) })}>
+              {[60, 120, 180, 240, 300].map((s) => <option key={s} value={s}>{s / 60} min</option>)}
+            </select>
+          </div>
+          <label className="check"><input type="checkbox" disabled={!isHost} checked={view.settings.aiFill} onChange={(e) => act('settings', { aiFill: e.target.checked })} /> AI delegates for empty organisations</label>
+          <div className="rules-brief">
+            <b>Match format</b>
+            <span>12 rounds · 4 epochs · 2 action points per delegate per round · diplomatic summits before rounds 4, 7 and 10 · about 45–60 minutes.</span>
+          </div>
+          {isHost ? (
+            <button className="primary wide" disabled={!view.settings.aiFill && humans.length < 6} onClick={() => act('start')}>
+              Launch match <Icon name="chevron" />
+            </button>
+          ) : <p className="muted">Waiting for the host to launch…</p>}
+          {!view.settings.aiFill && humans.length < 6 && <p className="muted small">Six delegates are needed without AI delegates.</p>}
+          {me && <p className="muted small">You are <b>{me.name}</b>{myChoice ? <> — requesting <b>{myChoice}</b></> : ' — any organisation'}.</p>}
+        </section>
+      </div>
+    </div>
+  );
+}
