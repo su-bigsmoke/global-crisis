@@ -155,6 +155,7 @@ def main():
 
     gdp_values = []
     countries, paths = [], {}
+    seg_owner = {}   # border segment -> set of country ids (land adjacency)
     region_rings = {r["id"]: [] for r in regions["regions"]}
     seen = set()
 
@@ -185,6 +186,11 @@ def main():
         for poly in polys:
             for k, ring in enumerate(poly):
                 pts = [project(lon, lat) for lon, lat in ring]
+                for i in range(len(ring) - 1):
+                    a = (round(ring[i][0], 4), round(ring[i][1], 4))
+                    b = (round(ring[i + 1][0], 4), round(ring[i + 1][1], 4))
+                    if a != b:
+                        seg_owner.setdefault((a, b) if a < b else (b, a), set()).add(cid)
                 if region:
                     region_rings[region].append(ring)
                 simp = dp(pts, SIMPLIFY)
@@ -229,6 +235,14 @@ def main():
             "mainBbox": [round(v, 1) for v in biggest[2]],
             "tiny": area < TINY_AREA,
         })
+
+    neighbors = {}
+    for owners in seg_owner.values():
+        if len(owners) > 1:
+            for o in owners:
+                neighbors.setdefault(o, set()).update(owners - {o})
+    for c in countries:
+        c["neighbors"] = sorted(neighbors.get(c["id"], []))
 
     missing = [c for c in member_region if c not in seen]
     assert not missing, f"UN members missing from data: {missing}"
