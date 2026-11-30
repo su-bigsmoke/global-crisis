@@ -24,6 +24,8 @@ const P: Record<string, string> = {
   settings: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm8 3 2-1-2-4-2 .5-1.5-1L16 4h-4l-.5 2.5L10 7.5 8 7 6 11l2 1-.1 1.5L6 15l2 4 2-.5 1.5 1L12 22h4l.5-2.5 1.5-1 2 .5 2-4-2-1.5Z',
   radio: 'M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm-4.2 5.2a6 6 0 0 1 0-8.4m8.4 0a6 6 0 0 1 0 8.4M5 19a10 10 0 0 1 0-14m14 0a10 10 0 0 1 0 14',
   shield: 'M12 3 4 6v6c0 4.4 3.4 8.1 8 9 4.6-.9 8-4.6 8-9V6l-8-3Z',
+  pulse: 'M3 12h4l2-6 4 12 2-6h6',
+  flask: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 14h9',
 };
 
 export function Icon({ name, size = 16, style }: { name: keyof typeof P | string; size?: number; style?: CSSProperties }) {

@@ -42,3 +42,17 @@ export const flag = (iso2: string | null) => (iso2 && /^[A-Z]{2}$/.test(iso2)
 export const NEUTRAL = '#3a4655';
 export const NONPLAYABLE = '#262f3a';
 export const orgColor = (o: string | null | undefined) => (o ? ORG[o]?.color ?? NEUTRAL : NEUTRAL);
+
+import type { OutbreakView } from './types';
+/** Population-weighted infection of one strain column in a region (visible data only). */
+export function regionInfection(ob: OutbreakView, regionId: string, col: number) {
+  const r = REGION[regionId];
+  let pop = 0;
+  let sum = 0;
+  for (const m of r.members) {
+    const p = Math.max(1, COUNTRY[m].population);
+    pop += p;
+    sum += (ob.infection[m]?.[col] ?? 0) * p;
+  }
+  return pop ? sum / pop : 0;
+}

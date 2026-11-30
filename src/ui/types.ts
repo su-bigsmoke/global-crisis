@@ -56,10 +56,10 @@ export interface View {
     influence: Record<string, Record<string, number>>;
     alignment: Record<string, { alliance: OrgId | null; contested: boolean; between?: OrgId[] }>;
     orgs: Record<OrgId, OrgView>;
-    countermeasure: { deployed: boolean; research: number; needed: number };
-    crisis: { index: number; avgPressure: number; collapsed: number };
+    crisis: { index: number; avgPressure: number; collapsed: number; infection: number };
     crisisHistory: { round: number; index: number; collapsed: number }[];
     relations: Relation[];
+    outbreak: OutbreakView;
   };
   orders?: Order[];
   treaties?: Treaty[];
@@ -74,4 +74,19 @@ export interface WorldGeo {
 }
 
 export type Selection = { type: 'region'; id: string } | { type: 'country'; id: string } | null;
-export type Layer = 'political' | 'regions' | 'diplomacy' | 'trade' | 'threat' | 'intel' | 'infra';
+export type Layer = 'outbreak' | 'political' | 'regions' | 'diplomacy' | 'trade' | 'threat' | 'intel' | 'infra';
+
+export interface StrainView {
+  network: OrgId; hidden?: boolean; name?: string; traits?: Record<string, number>; seeded: boolean;
+  ep?: number | null; origin?: string | null; detectedRound?: number | null; detectedBy?: OrgId | null;
+  cure?: number; cureCredit?: Record<string, number>; cured?: boolean; eradicated?: boolean; countries?: number; share?: number;
+}
+export interface OutbreakView {
+  strains: Record<string, StrainView>;
+  /** country id -> values per network in `columns` order; null where the strain is hidden from you */
+  infection: Record<string, (number | null)[]>;
+  quarantine: Record<string, OrgId | null>;
+  progress: number; tickSeconds: number; columns: OrgId[];
+  feed: { strain: OrgId; country: string; round: number; at: number }[];
+  flights: { strain: OrgId; from: string; to: string; at: number }[];
+}

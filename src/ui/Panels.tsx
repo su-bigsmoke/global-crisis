@@ -1,9 +1,13 @@
 import { useMemo, useState } from 'react';
 import type { Act } from './App';
 import type { OrgId, Selection, Treaty, View } from './types';
-import { COUNTRY, ORG, ORGS, REGION, REGIONS, ROUTES, flag, orgColor } from './data';
+import { COUNTRY, ORG, ORGS, REGION, REGIONS, ROUTES, flag, orgColor, regionInfection } from './data';
 import { Icon } from './Icons';
-import { ACTIONS, TREATY_KINDS, TREATY_MAX_DURATION, RECOVERY } from '../../shared/rules.js';
+import { ACTIONS, TREATY_KINDS, TREATY_MAX_DURATION, RECOVERY, TRAITS, TRAIT_COST, TRAIT_MAX, STRAIN_COLORS, CURE_NEEDED, GLOBAL } from '../../shared/rules.js';
+
+const TRAIT_DEFS = TRAITS as Record<string, { label: string; help: string }>;
+const STRAIN_COLOR = STRAIN_COLORS as Record<string, string>;
+const G = GLOBAL as Record<string, number>;
 
 type ActionDef = { side: string; ap: number; funds: number; target: string; label: string; help: string; doubleAgentOnly?: boolean };
 const ACTION_DEFS = ACTIONS as Record<string, ActionDef>;
@@ -30,6 +34,7 @@ function fundsCost(view: View, action: string) {
   let c = d.funds;
   if (action === 'develop' && org === 'EAC') c -= 1;
   if (action === 'organise' && view.epoch === 1) c = 0;
+  if (action === 'seed' && !view.world?.outbreak.strains[org]?.seeded) c = 0;
   if ((action === 'aid' || action === 'recover') && view.world?.orgs[org].emergency) c = 0;
   return Math.max(0, c);
 }
@@ -118,6 +123,12 @@ export function SituationPanel({ view, selection, act, onSelect, focusRegion }: 
             <div className="kv"><span>Economic weight</span><b>{'●'.repeat(c.economicWeight)}{'○'.repeat(5 - c.economicWeight)}</b></div>
             <div className="kv"><span>Population</span><b>{c.population >= 1e6 ? `${(c.population / 1e6).toFixed(1)} M` : c.population.toLocaleString()}</b></div>
             <div className="kv"><span>Regional stability</span><b>{c.region ? w.regions[c.region].stability : '—'}</b></div>
+            {(() => {
+              const vals = w.outbreak.infection[c.id];
+              if (!vals) return null;
+              return w.outbreak.columns.map((n, i) => (vals[i] != null && vals[i]! > 0
+                ? <Meter key={n} label={`${w.outbreak.strains[n].name} infection`} value={Math.round(vals[i]! * 10) / 10} tone="danger" /> : null));
+            })()}
             <div className="eyebrow">Alliance influence</div>
             {ALLIANCE_IDS.map((a) => (
               <div key={a} className="influence-row">
@@ -155,6 +166,16 @@ export function SituationPanel({ view, selection, act, onSelect, focusRegion }: 
       <Meter label="Infrastructure" value={r.infra} tone="info" />
       <Meter label="Public confidence" value={r.confidence} />
       {ORG[view.you.org!]?.kind === 'alliance' && <Meter label="Your intelligence coverage" value={r.intel} tone="info" hint="At 50+ you can see network cells here" />}
+      {(() => {
+        const ob = w.outbreak;
+        const rows = ob.columns.map((n, i) => ({ n, v: regionInfection(ob, r.id, i), s: ob.strains[n] })).filter((x) => !x.s.hidden && x.v > 0.05);
+        return (
+          <>
+            {rows.map((x) => <Meter key={x.n} label={`${x.s.name} infection`} value={Math.round(x.v * 10) / 10} tone="danger" />)}
+            {ob.quarantine[r.id] && <p className="secret-banner"><Icon name="lock" /> Under quarantine by {ob.quarantine[r.id]}: spread cut by 70%, income halved.</p>}
+          </>
+        );
+      })()}
       <div className="kv"><span>Network cells</span><b>{r.cells
         ? Object.entries(r.cells).filter(([, n]) => (n ?? 0) > 0).map(([n, k]) => `${n} ${k}`).join(' · ') || 'None detected'
         : 'Unknown — investigate'}</b></div>
@@ -427,11 +448,91 @@ export function ObjectivesPanel({ view }: { view: View }) {
       ))}
       <div className="eyebrow">How the match is won</div>
       <ul className="small rules-list">
-        <li><b>Global:</b> alliances contain the crisis (index ≤ 40 with the countermeasure, or ≤ 32), the crisis prevails (index ≥ 55 or 5 collapsed regions; 8 collapses end the match at once), otherwise stalemate.</li>
+        <li><b>Global:</b> alliances contain the crisis when every strain is cured (or world infection is {G.worldInfectionContained}% or less) and the crisis index is {G.containment} or less. The crisis prevails at {G.worldInfectionCrisis}% world infection, an index of {G.crisis}+, or {G.collapsedCrisis} collapsed regions; {G.worldInfectionImmediate}% infection or {G.collapsedImmediate} collapses end the match at once. Otherwise stalemate.</li>
         <li><b>Organisation:</b> one winner by score — control or reach, stability or pressure, influence, reputation or secrecy, objective progress and the global result. Ties break on regions held, then reputation.</li>
         <li><b>Individual:</b> complete your secret objective. Double agents win if their network scores at least as well as their alliance and they are never exposed.</li>
       </ul>
       <p className="small muted">Regions: {REGIONS.length} · Treaties are binding until denounced or broken.</p>
+    </section>
+  );
+}
+
+// ================================================================== outbreak
+export function OutbreakPanel({ view, act, focusRegion }: { view: View; act: Act; focusRegion: (id: string) => void }) {
+  const w = view.world!;
+  const ob = w.outbreak;
+  const me = view.you.org!;
+  const isNet = ORG[me]?.kind === 'network';
+  const own = isNet ? ob.strains[me] : null;
+  const apLeft = view.you.ap - view.you.apUsed;
+  const reserved = (view.orders ?? []).reduce((s, o) => s + o.funds, 0);
+  const funds = (w.orgs[me].funds ?? 0) - reserved;
+  const hotRegions = REGIONS.map((r) => ({ id: r.id, name: r.name,
+    v: ob.columns.reduce((s, n, i) => s + (ob.strains[n].hidden ? 0 : regionInfection(ob, r.id, i)), 0) }))
+    .filter((x) => x.v > 0.05).sort((a, b) => b.v - a.v);
+
+  return (
+    <section className="panel outbreak-panel">
+      <div className="eyebrow">Outbreak</div>
+      <h3>World infection {w.crisis.infection}%</h3>
+      <p className="small muted">Strains are fictional and described only by game statistics. The world keeps moving between turns: infection advances every {ob.tickSeconds} seconds.</p>
+
+      {own && (
+        <div className="strain-card own" style={{ ['--c' as string]: STRAIN_COLOR[me] }}>
+          <div className="strain-head"><b>{own.name ?? 'Your strain'}</b><span className="ep">{own.ep ?? 0} EP</span></div>
+          {!own.seeded ? (
+            <p className="small">Not released yet. Select a country in a region where you hold a cell and order <b>Seed outbreak</b> (free the first time). If you do not, your handlers release it after round 1.</p>
+          ) : (
+            <p className="small muted">{own.countries} countries · {own.share}% of the world · {own.detectedRound ? `detected in round ${own.detectedRound}` : 'undetected'}{own.cured ? ' · CURED' : ''}</p>
+          )}
+          <div className="trait-grid">
+            {Object.entries(TRAIT_DEFS).map(([id, t]) => {
+              const level = own.traits?.[id] ?? 0;
+              const cost = level < TRAIT_MAX ? (TRAIT_COST as number[])[level] : null;
+              return (
+                <div key={id} className="trait">
+                  <div><b>{t.label}</b><span className="pips">{Array.from({ length: TRAIT_MAX }, (_, i) => <i key={i} className={i < level ? 'on' : ''} />)}</span></div>
+                  <small>{t.help}</small>
+                  <button className="secondary small" disabled={cost == null || (own.ep ?? 0) < cost || !!own.cured}
+                    onClick={() => act('evolve', { trait: id })}>{cost == null ? 'Max' : `Evolve · ${cost} EP`}</button>
+                </div>
+              );
+            })}
+          </div>
+          <p className="small muted">Evolution points come from infected countries and collapsed regions and can be spent at any moment.</p>
+        </div>
+      )}
+
+      <div className="eyebrow">Strains</div>
+      {ob.columns.map((n) => {
+        const s = ob.strains[n];
+        if (s.hidden) return <div key={n} className="strain-card unknown"><b>Unknown</b><small>{isNet ? 'Your rival has not been detected yet.' : 'No strain detected from this source. Investigate regions to find hidden outbreaks.'}</small></div>;
+        if (isNet && n === me) return null;
+        const credit = Object.entries(s.cureCredit ?? {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+        return (
+          <div key={n} className="strain-card" style={{ ['--c' as string]: STRAIN_COLOR[n] }}>
+            <div className="strain-head"><b>{s.name}</b><span className="muted small">{n}{s.origin ? ` · origin ${COUNTRY[s.origin]?.name}` : ''}</span></div>
+            <p className="small muted">{s.countries} countries · {s.share}% of the world · {s.detectedRound ? `detected round ${s.detectedRound}${s.detectedBy ? ` by ${s.detectedBy}` : ''}` : ''}{s.eradicated ? ' · eradicated' : ''}</p>
+            <div className="trait-line">{Object.entries(TRAIT_DEFS).map(([id, t]) => <span key={id}>{t.label} {s.traits?.[id] ?? 0}</span>)}</div>
+            <div className="cure-bar"><div className="meter-track"><i className="cure-fill" style={{ width: `${(100 * (s.cure ?? 0)) / CURE_NEEDED}%` }} /></div><b>{s.cured ? 'Cured' : `${Math.round(s.cure ?? 0)}%`}</b></div>
+            {credit.length > 0 && <small className="muted">Research credit: {credit.map(([a, v]) => `${a} ${v}`).join(' · ')}</small>}
+            {!isNet && !s.cured && (
+              <button className="secondary wide" disabled={view.phase !== 'orders' || apLeft < 1 || funds < 2}
+                onClick={() => act('order', { action: 'research', target: n })}>
+                <Icon name="flask" /> Cure research · 1 AP · 2 F
+              </button>
+            )}
+          </div>
+        );
+      })}
+
+      {hotRegions.length > 0 && <>
+        <div className="eyebrow">Most affected regions</div>
+        <ul className="region-list">{hotRegions.slice(0, 8).map((r) => (
+          <li key={r.id}><button onClick={() => focusRegion(r.id)}><span>{r.name}{ob.quarantine[r.id] && <em> quarantined</em>}</span><b className="bad">{r.v.toFixed(1)}%</b></button></li>
+        ))}</ul>
+      </>}
+      {!isNet && <p className="small muted">Quarantine a region from its inspector: it cuts spread by 70% but halves your income from it and erodes public confidence.</p>}
     </section>
   );
 }

@@ -1,16 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Act } from './App';
 import type { Layer, OrgId, Selection, View, WorldGeo } from './types';
 import { ORG, REGION, COUNTRY, orgColor } from './data';
 import { WorldMap, LAYERS } from './map/WorldMap';
 import { Icon } from './Icons';
-import { SituationPanel, DiplomacyPanel, IntelligencePanel, OperationsPanel, ObjectivesPanel } from './Panels';
+import { SituationPanel, DiplomacyPanel, IntelligencePanel, OperationsPanel, ObjectivesPanel, OutbreakPanel } from './Panels';
 import { Outcome } from './Outcome';
-import { ROUNDS } from '../../shared/rules.js';
+import { ROUNDS, STRAIN_COLORS, EPOCHS } from '../../shared/rules.js';
 
-export type Tab = 'situation' | 'diplomacy' | 'intelligence' | 'operations' | 'objectives';
+const STRAIN_COLOR = STRAIN_COLORS as Record<string, string>;
+
+export type Tab = 'situation' | 'outbreak' | 'diplomacy' | 'intelligence' | 'operations' | 'objectives';
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'situation', label: 'Situation', icon: 'globe' },
+  { id: 'outbreak', label: 'Outbreak', icon: 'pulse' },
   { id: 'diplomacy', label: 'Diplomacy', icon: 'handshake' },
   { id: 'intelligence', label: 'Intelligence', icon: 'eye' },
   { id: 'operations', label: 'Operations', icon: 'target' },
@@ -27,7 +30,9 @@ function useCountdown(view: View) {
 
 export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | null; act: Act; leave: () => void }) {
   const [tab, setTab] = useState<Tab>('situation');
-  const [layer, setLayer] = useState<Layer>('political');
+  const [layer, setLayer] = useState<Layer>('outbreak');
+  const [banner, setBanner] = useState<{ round: number; text: string; sub: string } | null>(null);
+  const lastRound = useRef(view.round);
   const [selection, setSelection] = useState<Selection>(null);
   const [focus, setFocus] = useState<{ region: string; n: number } | null>(null);
   const [showLeft, setShowLeft] = useState(false);
@@ -48,6 +53,20 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
     setTab('situation');
   }, []);
 
+  // Banner when a round resolves.
+  useEffect(() => {
+    if (view.round === lastRound.current) return;
+    lastRound.current = view.round;
+    const epochStart = (view.round - 1) % 3 === 0;
+    setBanner({
+      round: view.round,
+      text: view.phase === 'finished' ? 'Match concluded' : `Round ${view.round}`,
+      sub: epochStart ? `Epoch ${['I', 'II', 'III', 'IV'][view.epoch - 1]} — ${EPOCHS[view.epoch - 1].name}` : view.phase === 'summit' ? 'Diplomatic summit' : 'Orders open',
+    });
+    const t = setTimeout(() => setBanner(null), 3200);
+    return () => clearTimeout(t);
+  }, [view.round, view.phase, view.epoch]);
+
   const incoming = (view.treaties ?? []).filter((t) => t.status === 'proposed' && t.parties[1] === myOrg).length;
   useEffect(() => { if (tab === 'diplomacy') setSeenTreaties(incoming); }, [tab, incoming]);
 
@@ -64,7 +83,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
         <div className="brand compact"><div className="brandmark"><Icon name="globe" /></div><b>GLOBAL <span>CRISIS</span></b></div>
         <nav className="tabs" aria-label="Command sections">
           {TABS.map((t) => (
-            <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => { setTab(t.id); setShowRight(true); }}>
+            <button key={t.id} title={t.label} className={tab === t.id ? 'active' : ''} onClick={() => { setTab(t.id); setShowRight(true); }}>
               <Icon name={t.icon} /> <span>{t.label}</span>
               {t.id === 'diplomacy' && incoming > seenTreaties && <i className="badge">{incoming}</i>}
             </button>
@@ -72,9 +91,18 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
         </nav>
         <div className="top-status">
           <span className="pill">Round <b>{view.round}</b>/{ROUNDS}</span>
-          <span className="pill hide-sm">Epoch <b>{['I', 'II', 'III', 'IV'][view.epoch - 1]}</b> · {view.epochName}</span>
+          <span className="pill hide-md">Epoch <b>{['I', 'II', 'III', 'IV'][view.epoch - 1]}</b> · {view.epochName}</span>
+          <span className="pill infection" title="World infection (strains you know about)"><i className="pulse-dot" /> {w.crisis.infection}%</span>
+          {w.outbreak.columns.filter((n) => !w.outbreak.strains[n].hidden && w.outbreak.strains[n].detectedRound).map((n) => {
+            const s = w.outbreak.strains[n];
+            return (
+              <span key={n} className="pill cure-pill hide-md" title={`${s.name} cure`}>
+                <i style={{ background: STRAIN_COLOR[n] }} />{s.cured ? 'cured' : <span className="mini-bar"><b style={{ width: `${s.cure}%` }} /></span>}
+              </span>
+            );
+          })}
           <span className={`pill timer ${left != null && left <= 20 ? 'urgent' : ''}`}><Icon name="clock" /> {view.paused ? 'Paused' : mm}</span>
-          <span className="pill hide-sm"><Icon name="users" /> {view.players.filter((p) => !p.isAI && p.connected).length}/{view.players.filter((p) => !p.isAI).length}</span>
+          <span className="pill hide-md"><Icon name="users" /> {view.players.filter((p) => !p.isAI && p.connected).length}/{view.players.filter((p) => !p.isAI).length}</span>
         </div>
         <button className="icon-btn" onClick={() => { if (confirm('Leave this match? You can rejoin with the same browser while it lasts.')) leave(); }} aria-label="Leave match"><Icon name="settings" /></button>
       </header>
@@ -128,10 +156,15 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
             <div className="crisis-gauge">
               <div className="gauge-head"><span>Crisis index</span><b className={w.crisis.index >= 55 ? 'bad' : w.crisis.index <= 32 ? 'good' : ''}>{w.crisis.index}</b></div>
               <div className="meter-track"><i className="danger-fill" style={{ width: `${Math.min(100, w.crisis.index)}%` }} /><span className="mark" style={{ left: '40%' }} /><span className="mark" style={{ left: '55%' }} /></div>
-              <small className="muted">Alliances contain the crisis at 40 or less (32 without the countermeasure); the crisis prevails at 55+ or with 5 collapsed regions.</small>
+              <small className="muted">Contained at 46 or less with the outbreak cured or under 10%; the crisis prevails at 55+, 35% world infection or 5 collapsed regions.</small>
             </div>
+            <div className="kv"><span>World infection</span><b className={w.crisis.infection >= 20 ? 'bad' : ''}>{w.crisis.infection}%</b></div>
             <div className="kv"><span>Collapsed regions</span><b>{w.crisis.collapsed}</b></div>
-            <div className="kv"><span>Countermeasure research</span><b>{w.countermeasure.deployed ? 'Deployed' : `${w.countermeasure.research}/${w.countermeasure.needed}`}</b></div>
+            {w.outbreak.columns.map((n) => {
+              const s = w.outbreak.strains[n];
+              if (s.hidden || !s.detectedRound) return null;
+              return <div key={n} className="kv"><span style={{ color: STRAIN_COLOR[n] }}>{s.name} cure</span><b>{s.cured ? 'Cured' : `${Math.round(s.cure ?? 0)}%`}</b></div>;
+            })}
             <div className="kv"><span>Objective · {mine.objective.progress}%</span></div>
             <p className="small muted">{mine.objective.text}</p>
           </section>
@@ -139,6 +172,8 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
 
         <main className="map-column">
           <WorldMap geo={geo} view={view} layer={layer} selection={selection} onSelect={select} focus={focus} />
+          <Ticker events={events} />
+          {banner && <div className="round-banner" key={banner.round}><b>{banner.text}</b><span>{banner.sub}</span></div>}
           <div className="layer-bar" role="toolbar" aria-label="Map layers">
             <Icon name="layers" />
             {LAYERS.map((l) => (
@@ -150,6 +185,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
         <aside className={`right-panel ${showRight ? 'open' : ''}`}>
           <button className="sheet-close only-mobile" onClick={() => setShowRight(false)} aria-label="Close panel"><Icon name="x" /></button>
           {tab === 'situation' && <SituationPanel view={view} selection={selection} act={act} onSelect={select} focusRegion={focusRegion} />}
+          {tab === 'outbreak' && <OutbreakPanel view={view} act={act} focusRegion={focusRegion} />}
           {tab === 'diplomacy' && <DiplomacyPanel view={view} act={act} />}
           {tab === 'intelligence' && <IntelligencePanel view={view} focusRegion={focusRegion} />}
           {tab === 'operations' && <OperationsPanel view={view} act={act} />}
@@ -187,3 +223,20 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
 export const regionLabel = (id: string | null | undefined) => (id ? REGION[id]?.name ?? id : '—');
 export const countryLabel = (id: string) => COUNTRY[id]?.name ?? id;
 export { orgColor };
+
+/** Scrolling headline ticker for major, outbreak and global events. */
+function Ticker({ events }: { events: { text: string; kind: string; round: number; at: number }[] }) {
+  const items = events.filter((e) => ['major', 'outbreak', 'global', 'epoch'].includes(e.kind)).slice(-6).reverse();
+  if (!items.length) return null;
+  const text = items.map((e) => `R${e.round} · ${e.text}`);
+  return (
+    <div className="ticker" aria-label="Latest headlines">
+      <span className="ticker-tag">LIVE</span>
+      <div className="ticker-window">
+        <div className="ticker-track" key={items[0].at}>
+          {[...text, ...text].map((t, i) => <span key={i}>{t}</span>)}
+        </div>
+      </div>
+    </div>
+  );
+}

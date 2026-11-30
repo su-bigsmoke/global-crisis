@@ -3,6 +3,10 @@ import type { Layer, OrgId, Selection, View, WorldGeo } from '../types';
 import { COUNTRIES, COUNTRY, REGION, REGIONS, REGION_BBOX, REGION_CENTROIDS, ROUTES, NEUTRAL, NONPLAYABLE, ORG, orgColor } from '../data';
 import membership from '../../../shared/membership.json';
 import { Icon } from '../Icons';
+import { MapFx } from './MapFx';
+import { STRAIN_COLORS } from '../../../shared/rules.js';
+
+const STRAIN_COLOR = STRAIN_COLORS as Record<string, string>;
 
 const ALLIANCES: OrgId[] = ['WATO', 'EAC', 'SCC', 'CEC'];
 const BG = '#0c1520';
@@ -35,6 +39,7 @@ const START_ALIGN: Record<string, { alliance: OrgId | null; contested: boolean; 
 const pairId = (a: string, b: string) => `stripe-${[a, b].sort().join('-')}`;
 
 export const LAYERS: { id: Layer; label: string }[] = [
+  { id: 'outbreak', label: 'Outbreak' },
   { id: 'political', label: 'Political control' },
   { id: 'regions', label: 'Strategic regions' },
   { id: 'diplomacy', label: 'Diplomatic relations' },
@@ -179,10 +184,20 @@ export function WorldMap({ geo, view, layer, selection, onSelect, focus }: Props
   const fills = useMemo(() => {
     const out: Record<string, string> = {};
     const align = w?.alignment ?? START_ALIGN;
+    const ob = w?.outbreak;
     for (const c of COUNTRIES) {
       const r = c.region ? w?.regions[c.region] : undefined;
       let f = NONPLAYABLE;
-      if (layer === 'political' || layer === 'diplomacy') {
+      if (layer === 'outbreak') {
+        if (c.playable) {
+          const vals = ob?.infection[c.id];
+          let best = 0;
+          let col = '';
+          let total = 0;
+          vals?.forEach((v, i) => { if (v != null) { total += v; if (v > best) { best = v; col = STRAIN_COLOR[ob!.columns[i]]; } } });
+          f = total >= 0.5 ? mix('#2a1c22', col, Math.min(1, 0.32 + total / 55)) : '#26303b';
+        }
+      } else if (layer === 'political' || layer === 'diplomacy') {
         if (c.playable) {
           const a = align[c.id];
           if (a?.alliance) {
@@ -220,11 +235,15 @@ export function WorldMap({ geo, view, layer, selection, onSelect, focus }: Props
     return COUNTRIES.map((c) => (
       <path key={c.id} d={geo.countries[c.id]} fill={fills[c.id]} className={`country${c.playable ? '' : ' np'}`}
         onClick={() => click(c.id)}>
-        <title>{`${c.name}${c.region ? ` — ${REGION[c.region]?.name}` : ''}${c.playable ? '' : ` (${c.status.replace('_', ' ')})`}`}</title>
+        <title>{`${c.name}${c.region ? ` — ${REGION[c.region]?.name}` : ''}${c.playable ? '' : ` (${c.status.replace('_', ' ')})`}${(() => {
+          const vals = w?.outbreak.infection[c.id];
+          if (!vals) return '';
+          return vals.map((v, i) => (v != null && v >= 0.1 ? `\n${w!.outbreak.strains[w!.outbreak.columns[i]]?.name}: ${v.toFixed(1)}%` : '')).join('');
+        })()}`}</title>
       </path>
     ));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [geo, fills, layer]);
+  }, [geo, fills, layer, w?.outbreak.infection]);
 
   const seats = useMemo(() => {
     const s: Record<string, [number, number]> = {};
@@ -289,6 +308,15 @@ export function WorldMap({ geo, view, layer, selection, onSelect, focus }: Props
             {REGIONS.map((r) => (
               <path key={r.id} d={geo.regionOutlines[r.id]} stroke={r.id === selectedRegion ? '#ffffff' : 'rgba(205,220,240,0.28)'}
                 strokeWidth={(r.id === selectedRegion ? 2.2 : 0.9) * px} />
+            ))}
+          </g>
+        )}
+
+        {geo && w && (
+          <g fill="none" pointerEvents="none">
+            {Object.entries(w.outbreak.quarantine).filter(([, q]) => q).map(([id, q]) => (
+              <path key={`q-${id}`} d={geo.regionOutlines[id]} className="quarantine-line" stroke={orgColor(q)}
+                strokeWidth={2.4 * px} strokeDasharray={`${6 * px} ${4 * px}`} />
             ))}
           </g>
         )}
@@ -381,6 +409,7 @@ export function WorldMap({ geo, view, layer, selection, onSelect, focus }: Props
         )}
       </svg>
 
+      <MapFx view={view} vb={vb} enabled={!!view?.world} />
       <div className="map-controls">
         <button onClick={() => zoomAt(0.7)} aria-label="Zoom in"><Icon name="plus" /></button>
         <button onClick={() => zoomAt(1.4)} aria-label="Zoom out"><Icon name="minus" /></button>
@@ -397,7 +426,12 @@ const Legend = memo(function Legend({ layer, hasWorld }: { layer: Layer; hasWorl
   );
   let items: JSX.Element[] = [];
   let title = LAYERS.find((l) => l.id === layer)?.label ?? '';
-  if (layer === 'political' || layer === 'diplomacy') {
+  if (layer === 'outbreak') {
+    items = [sw(`linear-gradient(90deg,#3a2028,${STRAIN_COLOR.FTM})`, 'Ashfall (FTM)', 'wide'), sw(`linear-gradient(90deg,#3a2030,${STRAIN_COLOR.PLF})`, 'Nightglass (PLF)', 'wide'),
+      sw('#26303b', 'No known cases'), sw('repeating-linear-gradient(90deg,#9fb3cc 0 5px,transparent 5px 8px)', 'Quarantine', 'line'),
+      sw('radial-gradient(circle,#ff7a7a,transparent 70%)', 'Hotspot')];
+    title += ' — strains you know about';
+  } else if (layer === 'political' || layer === 'diplomacy') {
     items = [...ALLIANCES.map((a) => sw(ORG[a].color, a)), sw(NEUTRAL, 'Neutral'), sw('repeating-linear-gradient(45deg,#4f8df7 0 4px,#d5a33b 4px 8px)', 'Contested'), sw(NONPLAYABLE, 'Disputed / dependency')];
     if (layer === 'diplomacy') {
       items.push(sw('#e3c26b', 'Accord', 'line'), sw('#9aa7b6', 'Non-aggression', 'line'), sw('#6fa8ff', 'Intel sharing', 'line'),
