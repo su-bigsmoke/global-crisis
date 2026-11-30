@@ -1,9 +1,32 @@
 {
-  "name": "global-crisis-prototype",
-  "version": "0.1.0",
+  "name": "global-crisis",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "scripts": {"dev": "concurrently \"vite --host 0.0.0.0\" \"node server.js\"", "build": "vite build", "start": "node server.js"},
-  "dependencies": {"@vitejs/plugin-react": "latest", "concurrently": "latest", "express": "latest", "lucide-react": "latest", "react": "latest", "react-dom": "latest", "socket.io": "latest", "socket.io-client": "latest", "vite": "latest"},
-  "devDependencies": {"typescript": "latest"}
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently \"vite --host 0.0.0.0\" \"node --watch server.js\"",
+    "build": "vite build",
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js",
+    "typecheck": "tsc --noEmit",
+    "geo": "python3 -I scripts/build-geo.py"
+  },
+  "dependencies": {
+    "express": "^5.0.1",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "socket.io-client": "^4.8.1",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.7"
+  }
 }

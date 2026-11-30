@@ -1,59 +1,77 @@
-# GLOBAL CRISIS — Prototype v0.1
+# GLOBAL CRISIS — v0.2.0
 
-A browser-based, real-time multiplayer geopolitical strategy prototype. It uses fictional organisations and abstract threat-pressure mechanics.
+A browser-based, real-time multiplayer geopolitical strategy and social-deduction game played on an accurate map of Earth. Four fictional alliances and two fictional transnational networks compete over 22 real-world strategic regions through diplomacy, secret treaties, double agents and abstract crisis pressure.
 
-## Included
+All organisations, factions and threat mechanics are fictional and abstract.
 
-- Six organisations: WATO, EAC, SCC, CEC, FTM and PLF.
-- 22 connected fictional territories, including Ember Isles as the central hub territory.
-- Private match creation and join-by-code lobby.
-- Up to 10 players; six human players are required to launch. Each organisation accepts up to two players.
-- Server-authoritative action points and territory actions.
-- Public chat, treaty proposals and treaty acceptance/rejection.
-- 12-round match progression, four epochs and a simple final organisation score.
-- Docker deployment suitable for Coolify.
+- Rules: [`docs/RULES.md`](docs/RULES.md)
+- Regions, country classification, alliance membership, data source and licence: [`docs/GEOGRAPHY.md`](docs/GEOGRAPHY.md)
+
+## What is in this version
+
+- Real world map: all Natural Earth 1:50m countries in the Equal Earth projection, bundled locally (no map service, no API key). Pan, wheel/pinch zoom, country and region selection.
+- 193 UN member states as playable countries with ISO codes; observer, partially recognised, disputed and dependent territories shown and classified, neutral.
+- 22 strategic regions (`REGION_001`–`REGION_022`) with adjacency, trade routes and economic value.
+- Original alliance membership spread across continents, with contested and 74 neutral countries.
+- Seven map layers with legends: political control, strategic regions, diplomatic relations, trade routes, threat pressure, intelligence, infrastructure.
+- Authoritative server engine: 12 rounds, 4 epochs, summits, 2 AP per delegate, 16 actions, simultaneous phase-ordered resolution, collapse and recovery, emergency administration, income.
+- Diplomacy: global, organisation and pairwise private channels; five treaty types with terms, duration, public/secret visibility, breach penalties, denunciation, leaks and infiltration.
+- Social deduction: secret personal objectives, a double agent at 7+ players, covert disclosure, internal investigations.
+- Three-layer victory: global outcome, a single deterministic organisation winner (optional negotiated co-winner), individual objectives.
+- Multiple simultaneous private matches with codes, invite links (`/?join=CODE`), optional passwords, AI delegates for empty seats, token-based reconnection, host handover, lobby clean-up, rate limiting.
+- Per-player state: each client receives only what that player may see (no other organisations' funds, orders, private messages or secret treaties; network cells only with 50+ intelligence).
+- Responsive layout: desktop command centre; tablet and phone with drawers and a bottom sheet.
 
 ## Run locally
 
-Requirements: Node.js 20+ (Node 22 recommended).
+Requires Node.js 20+ (22 recommended).
 
 ```bash
 npm install
-npm run dev
+npm run dev        # Vite on :5173 (proxies Socket.IO) + server on :3000
+npm test           # 30 tests including a scripted 12-round match
+npm run build && npm start   # production-like on http://localhost:3000
 ```
 
-Open http://localhost:5173. Vite proxies the Socket.IO websocket connection to the Node server on port 3000. For a production-like local test, use `npm run build && npm start` and open http://localhost:3000.
+## Deploy (Coolify)
 
-## Deploy on Coolify from a private GitHub repository
+Unchanged from before: Dockerfile build pack, port **3000**, health check `GET /health`.
 
-1. Create a new **private** GitHub repository, for example `global-crisis`.
-2. Upload/push the contents of this folder to the repository root (the Dockerfile must be at the repository root).
-3. In Coolify, create a new resource from your GitHub App / private repository.
-4. Select the repository and branch (usually `main`).
-5. Choose **Dockerfile** as the build pack / deployment method.
-6. Set the exposed/container port to `3000`.
-7. Set the domain you want to use, with HTTPS enabled by Coolify.
-8. Deploy. No database or environment secrets are required for this prototype.
-9. Verify `https://YOUR-DOMAIN/health` returns `{"ok":true,"service":"global-crisis","version":"0.1.0"}`.
+- `/health` returns `{"ok":true,"service":"global-crisis","version":"0.2.0","matches":N}`.
+- The Docker build runs `npm run build` **and** `npm test`; if either fails the build fails and Coolify keeps the previous container running.
+- The image has a Docker `HEALTHCHECK`, runs as the `node` user and shuts down cleanly on SIGTERM.
+- No environment variables are required. Optional: `PORT` (default 3000), `MAX_MATCHES` (default 50).
+- WebSockets work behind the Coolify proxy; the client falls back to long-polling if needed.
 
-### Important prototype limitation
+### Limits of this prototype
 
-This version keeps one match in server memory. It is suitable for a private playtest on one server instance, not production-scale public matchmaking. Restarting/redeploying the container resets the match. Do not run multiple replicas because each process would have separate match state. Private chat is currently a team-scoped message channel, not end-to-end encrypted. Treat this as a playtest build, not a secure communications product.
+- Match state is in memory. A redeploy or restart ends running matches; run a single replica.
+- Matches idle for 30 minutes with nobody connected are removed.
+- `world.json` (~409 KB) is served uncompressed by Express; enable compression in the proxy if bandwidth matters.
 
-## Current rules in this prototype
+## Project layout
 
-- Six organisations are available; each can have up to two players.
-- The match launches with six or more players, provided everyone has selected an organisation.
-- Each player receives two action points per round.
-- Defence organisations can investigate, stabilise and fortify territories.
-- Network organisations can apply abstract influence pressure or organise.
-- The host resolves rounds. The game ends after round 12.
-- The final score is a simple territory-condition score. It is a placeholder for later collective/team/individual victory rules.
+```
+shared/          data shared by server and client
+  regions.json   22 regions, members, adjacency
+  membership.json  starting alliance alignment
+  organisations.json, routes.json, rules.js
+  geo/countries.json  generated country metadata
+public/geo/world.json  generated, pre-projected map paths
+scripts/build-geo.py   Natural Earth -> data files (stdlib Python)
+server/
+  index.js       Express + Socket.IO transport, health, timers
+  match.js       lobby, allocation, phases, timers, reconnection
+  engine/        world, orders, resolve, diplomacy, objectives, victory, ai, view
+src/ui/          React client (map, lobby, command interface, panels)
+tests/           node:test suites
+docs/            rules and geography reference
+```
 
-## Next recommended development steps
+## Rebuilding map data
 
-1. Add private match lobby roster controls and host reassignment on disconnect.
-2. Implement proper hidden/secret treaty visibility and individual objective cards.
-3. Improve team capacity and AI fill behaviour.
-4. Replace placeholder scoring with explicit collective, organisation and individual victory logic.
-5. Add durable storage only after playtesting confirms the rules.
+```bash
+# Natural Earth GeoJSON: github.com/nvkelso/natural-earth-vector  geojson/ne_50m_admin_0_countries.geojson
+npm run geo -- /path/to/ne_50m_admin_0_countries.geojson
+npm test
+```
