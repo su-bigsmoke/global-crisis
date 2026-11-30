@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { View, WorldGeo } from './types';
 import { call, loadSession, onView, saveSession, socket } from './net';
+import { syncClock } from './clock';
 import { Landing } from './Landing';
 import { Lobby } from './Lobby';
 import { Game } from './Game';
@@ -21,7 +22,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const off = onView(setView);
+    const off = onView((v: View) => { syncClock(v); setView(v); });
     const resume = async () => {
       setConnected(true);
       const s = loadSession();
@@ -47,8 +48,8 @@ export default function App() {
   const act = useCallback(async (event: string, payload: Record<string, unknown> = {}) => {
     const r = await call(event, payload);
     if (r.error) toast(r.error);
-    else if (event === 'order') {
-      setOk(`Queued: ${LABELS[String(payload.action)]?.label ?? 'order'}`);
+    else if (event === 'order' || event === 'move') {
+      setOk(event === 'move' ? 'Team deployed' : `Started: ${LABELS[String(payload.action)]?.label ?? 'operation'}`);
       window.clearTimeout((setOk as unknown as { t?: number }).t);
       (setOk as unknown as { t?: number }).t = window.setTimeout(() => setOk(''), 2200);
     } else if (event === 'evolve') {

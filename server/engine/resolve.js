@@ -1,10 +1,9 @@
-// Simultaneous round resolution. All orders submitted during a round resolve together, in phase order:
-// 1 concealment / counterintelligence, 2 intelligence, 3 alliance operations, 4 network operations,
-// 5 internal investigations, 6 world update, 7 collapse and recovery, 8 treaty upkeep,
-// 9 control, 10 income and round advance.
+// Real-time resolution. applyOps() lands the effect of an operation the moment its timer completes.
+// endCycle() runs when the cycle clock runs out: world update, collapse and recovery, treaty upkeep,
+// control, income and the move to the next cycle (and epoch).
 import {
   ALLIANCES, NETWORKS, ORG_IDS, ROUNDS, ACTIONS, COLLAPSE, RECOVERY, INFECTED,
-  MAX_CELLS, SUMMIT_ROUNDS, AP_PER_PLAYER, AP_EMERGENCY, epochOf, EPOCHS, GLOBAL,
+  MAX_CELLS, CEASEFIRE_CYCLES, epochOf, EPOCHS, GLOBAL,
 } from '../../shared/rules.js';
 import { COUNTRY, REGION, REGION_IDS, ROUTE_REGIONS } from '../data.js';
 import { clamp, recomputeControl, controlledBy } from './world.js';
@@ -26,65 +25,72 @@ function clampRegion(r) {
   for (const a of ALLIANCES) r.intel[a] = clamp(Math.round(r.intel[a]));
 }
 
-export function resolveRound(match) {
+const nowOf = (match) => (match.now ? match.now() : Date.now());
+/** Seconds scaled to the match speed (normal = 1). */
+export const scaled = (match, secs) => secs * ((match.cycleSeconds || 150) / 150);
+
+function status(w) {
+  return (w.status ||= { concealed: {}, countered: {}, recent: {} });
+}
+export function isHidden(match, reg, net) {
+  return (status(match.world).concealed[reg]?.[net] ?? 0) > nowOf(match);
+}
+export function isCountered(match, reg) {
+  return (status(match.world).countered[reg] ?? 0) > nowOf(match);
+}
+
+/** Apply completed operations (usually one). */
+export function applyOps(match, ops) {
   const w = match.world;
   const round = match.round;
-  const epoch = match.epoch;
-  const orders = match.orders
-    .filter((o) => o.round === round)
-    .sort((a, b) => a.phase - b.phase || ORG_ORDER[a.org] - ORG_ORDER[b.org] || (a.id < b.id ? -1 : 1));
+  const t = nowOf(match);
+  const st = status(w);
+  const window = scaled(match, 60) * 1000;
   const player = (id) => match.players.find((p) => p.id === id);
-
-  // The outbreak has been advancing in ticks during the round; apply whatever part of the round remains.
-  advanceOutbreak(match, 1 - w.outbreak.progress);
-
-  // Pay for orders (funds were reserved at submission).
-  for (const o of orders) w.orgs[o.org].funds = Math.max(0, w.orgs[o.org].funds - o.funds);
-
-  // Joint operations: both partners acting in the same region this round get +50%.
-  const actingIn = {};
-  for (const o of orders) {
-    const reg = targetRegion(o.action, o.target);
-    if (reg) (actingIn[reg] ||= new Set()).add(o.org);
-  }
+  const conceal = (reg, n) => { (st.concealed[reg] ||= {})[n] = t + window; };
+  const counter = (reg) => { st.countered[reg] = t + window; };
+  const isHiddenHere = (reg, n) => (st.concealed[reg]?.[n] ?? 0) > t;
+  const isCounteredHere = (reg) => (st.countered[reg] ?? 0) > t;
+  // Joint operations: +50% when a treaty partner acted in the same region within the last minute.
   const mult = (o, reg) => {
     if (!reg) return 1;
-    for (const t of activeTreaties(match, o.org, 'joint-operation')) {
-      if (actingIn[reg]?.has(partnerOf(t, o.org))) return 1.5;
+    for (const tr of activeTreaties(match, o.org, 'joint-operation')) {
+      if ((st.recent[reg]?.[partnerOf(tr, o.org)] ?? 0) > t - window) return 1.5;
     }
     return 1;
   };
-
-  const concealed = {};   // region -> Set(network)
-  const countered = new Set();
   const log = (o, ok, text) => {
-    match.history.actions.push({ round, playerId: o.playerId, org: o.org, action: o.action, target: o.target, ok });
+    match.history.actions.push({ round, playerId: o.playerId, org: o.org, action: o.action, target: o.target, ok, at: t });
     report(match, o.org, `${player(o.playerId)?.name ?? o.org}: ${text}`);
   };
 
-  for (const o of orders) {
+  for (const o of ops) {
     const reg = targetRegion(o.action, o.target);
     const r = reg ? w.regions[reg] : null;
     const org = w.orgs[o.org];
-    const m = mult(o, reg);
+    const m = (o.teamBoost || 1) * mult(o, reg);
+    if (reg) (st.recent[reg] ||= {})[o.org] = t;
     switch (o.action) {
       // ---------------------------------------------------------------- phase 1
       case 'conceal': {
-        (concealed[reg] ||= new Set()).add(o.org);
+        conceal(reg, o.org);
         if (o.org === 'FTM') {
           const adj = REGION[reg].adjacent.map((id) => w.regions[id]).filter((x) => x.cells.FTM > 0)
             .sort((a, b) => b.cells.FTM - a.cells.FTM)[0];
-          if (adj) (concealed[adj.id] ||= new Set()).add('FTM');
+          if (adj) conceal(adj.id, 'FTM');
         }
         org.exposure = clamp(org.exposure - 5);
         log(o, true, `concealed activity in ${rname(reg)}.`);
         break;
       }
       case 'counterintel': {
-        countered.add(reg);
+        counter(reg);
         const removed = [];
         for (const n of NETWORKS) {
-          if (r.cells[n] > 0 && !concealed[reg]?.has(n)) {
+          const shielded = (w.teams ?? []).some((x) => x.org === n && x.kind === 'agent' && x.region === reg && !x.dest);
+          // PLF's clandestine structure: half of its cells survive counterintelligence.
+          const slips = n === 'PLF' && match.rng.chance(0.5);
+          if (r.cells[n] > 0 && !isHiddenHere(reg, n) && !shielded && !slips) {
             r.cells[n] -= 1;
             w.orgs[n].exposure = clamp(w.orgs[n].exposure + 5);
             removed.push(n);
@@ -102,8 +108,8 @@ export function resolveRound(match) {
         if (!org.investigated.includes(reg)) org.investigated.push(reg);
         let found = [];
         if (r.intel[o.org] >= 50) {
-          found = NETWORKS.filter((n) => r.cells[n] > 0 && !concealed[reg]?.has(n));
-          for (const n of found) w.orgs[n].exposure = clamp(w.orgs[n].exposure + 5);
+          found = NETWORKS.filter((n) => r.cells[n] > 0 && !isHiddenHere(reg, n));
+          for (const n of found) w.orgs[n].exposure = clamp(w.orgs[n].exposure + 3);
           if (org.research >= 3) r.pressure -= 5;
           for (const n of NETWORKS) {
             if (!w.outbreak.strains[n].detectedRound && regionInfection(w.outbreak, reg, n) > 0
@@ -193,7 +199,7 @@ export function resolveRound(match) {
         break;
       // ---------------------------------------------------------------- phase 4
       case 'organise': {
-        const halved = countered.has(reg);
+        const halved = isCounteredHere(reg);
         if (halved && match.rng.chance(0.5)) { log(o, false, `failed to organise in ${rname(reg)} under counterintelligence.`); break; }
         if (r.cells[o.org] >= MAX_CELLS) { log(o, false, `${rname(reg)} is saturated.`); break; }
         r.cells[o.org] += 1;
@@ -204,14 +210,14 @@ export function resolveRound(match) {
       case 'agitate': {
         if (r.cells[o.org] < 1) { log(o, false, `agitation in ${rname(reg)} failed: no cells left.`); break; }
         checkNonAggression(match, o, reg, null);
-        const f = (countered.has(reg) ? 0.5 : 1) * m;
+        const f = (isCounteredHere(reg) ? 0.5 : 1) * m;
         const cells = r.cells[o.org];
         const routeBonus = o.org === 'PLF' && ROUTE_REGIONS.has(reg) ? 4 : 0;
         const p = (8 + 2 * cells + routeBonus) * f * (1 - r.infra / 250);
         r.pressure += p;
         r.stability -= (4 + cells) * f;
         r.confidence -= 5 * f;
-        org.exposure = clamp(org.exposure + 3);
+        org.exposure = clamp(org.exposure + 2);
         log(o, true, `agitated in ${rname(reg)} (+${Math.round(p)} pressure).`);
         break;
       }
@@ -220,7 +226,7 @@ export function resolveRound(match) {
         checkNonAggression(match, o, reg, o.target);
         const inf = w.influence[o.target];
         const lead = ALLIANCES.slice().sort((a, b) => inf[b] - inf[a])[0];
-        const loss = Math.round(12 * (countered.has(reg) ? 0.5 : 1) * m);
+        const loss = Math.round(12 * (isCounteredHere(reg) ? 0.5 : 1) * m);
         inf[lead] = clamp(inf[lead] - loss);
         org.exposure = clamp(org.exposure + 4);
         report(match, lead, `Institutions in ${cname(o.target)} were subverted: your influence -${loss}.`);
@@ -230,7 +236,7 @@ export function resolveRound(match) {
       case 'seed': {
         const c = o.target;
         if (w.regions[COUNTRY[c].region].cells[o.org] < 1) { log(o, false, `seeding in ${cname(c)} failed: no cell in the region.`); break; }
-        seed(match, o.org, c, countered.has(COUNTRY[c].region) ? 1 : 2);
+        seed(match, o.org, c, isCounteredHere(COUNTRY[c].region) ? 1 : 2);
         org.exposure = clamp(org.exposure + 4);
         log(o, true, `seeded ${w.outbreak.strains[o.org].name} in ${cname(c)}.`);
         break;
@@ -245,7 +251,7 @@ export function resolveRound(match) {
         const accuser = player(o.playerId);
         if (target?.secret?.doubleAgent && !target.exposed) {
           target.exposed = true;
-          target.apPenalty = 1;
+          target.cp = Math.max(0, (target.cp || 0) - 2);
           org.reputation = clamp(org.reputation + 5);
           match.history.accusations.push({ round, by: o.playerId, target: o.target, correct: true });
           addEvent(match, `An internal investigation exposed ${target.name} as an agent of ${target.secret.doubleAgent.network}.`, [o.org, target.secret.doubleAgent.network]);
@@ -264,7 +270,14 @@ export function resolveRound(match) {
     }
     if (r) clampRegion(r);
   }
+}
 
+/** The cycle clock ran out: everything that happens once per cycle. */
+export function endCycle(match) {
+  const w = match.world;
+  const round = match.round;
+  // Make sure the outbreak covered exactly one cycle's worth of progress.
+  advanceOutbreak(match, 1 - w.outbreak.progress);
   if (round === 1) autoSeed(match);
   w.outbreak.progress = 0;
   worldUpdate(match);
@@ -385,7 +398,7 @@ function advance(match) {
     return;
   }
   if (match.round >= ROUNDS) {
-    finish(match, 'Round 12 complete.');
+    finish(match, 'Cycle 12 complete.');
     return;
   }
   match.round += 1;
@@ -399,13 +412,7 @@ function advance(match) {
   if (match.round >= 4 && (match.epoch >= 3 || match.round % 2 === 0)) drawGlobalEvent(match);
   match.modifiers = match.nextModifiers;
   match.nextModifiers = {};
-  for (const p of match.players) {
-    const base = p.org && w.orgs[p.org]?.emergency ? AP_EMERGENCY : AP_PER_PLAYER;
-    p.ap = Math.max(1, base - (p.apPenalty || 0));
-    p.apPenalty = 0;
-    p.ready = false;
-  }
-  match.phase = SUMMIT_ROUNDS.includes(match.round) ? 'summit' : 'orders';
+  match.phase = CEASEFIRE_CYCLES.includes(match.round) ? 'ceasefire' : 'live';
 }
 
 function drawGlobalEvent(match) {

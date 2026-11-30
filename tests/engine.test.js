@@ -5,7 +5,8 @@ import { playerView } from '../server/engine/view.js';
 import { finalOutcome } from '../server/engine/victory.js';
 import { recomputeControl } from '../server/engine/world.js';
 import { ALLIANCES, ORG_IDS, AP_PER_PLAYER } from '../shared/rules.js';
-import { sixPlayerMatch, resolve, clock } from './helpers.js';
+import { sixPlayerMatch, resolve, clock, run } from './helpers.js';
+import { CP_START, MAX_CONCURRENT_OPS } from '../shared/rules.js';
 
 test('lobby allocation fills empty organisations first and caps at two', () => {
   const c = clock();
@@ -19,12 +20,14 @@ test('lobby allocation fills empty organisations first and caps at two', () => {
   assert.equal(ALLIANCES.reduce((s, a) => s + count(a), 0), 8, 'extra seats go to alliances');
 });
 
-test('AI delegates fill empty organisations', () => {
-  const m = new Match({ seed: 2, now: clock().now });
+test('AI delegates fill empty organisations and act on their own', () => {
+  const c = clock();
+  const m = new Match({ seed: 2, now: c.now });
   const host = m.addPlayer('solo');
   m.start(host);
   assert.equal(m.players.filter((p) => p.isAI).length, 5);
-  assert.ok(m.orders.length > 0, 'AI submitted orders');
+  for (let i = 0; i < 20; i++) { c.advance(1000); m.tick(); }
+  assert.ok(m.ops.some((o) => m.byId(o.playerId)?.isAI), 'AI started operations');
 });
 
 test('six humans are required when AI fill is off', () => {
@@ -33,44 +36,49 @@ test('six humans are required when AI fill is off', () => {
   assert.throws(() => m.start(host), /At least 6/);
 });
 
-test('action points and funds are deducted and validated', () => {
+test('command points and funds are paid up front, refill over time, and operations land on completion', () => {
   const { m, players } = sixPlayerMatch();
   const p = players.WATO;
   const funds = m.world.orgs.WATO.funds;
-  m.order(p, 'stabilise', 'REGION_001');
-  assert.equal(playerView(m, p).you.apUsed, 1);
+  assert.equal(p.cp, CP_START);
+  const stab = m.world.regions.REGION_001.stability;
+  const op = m.order(p, 'stabilise', 'REGION_001');
+  assert.equal(p.cp, CP_START - 1);
+  assert.equal(m.world.orgs.WATO.funds, funds - 2);
   m.order(p, 'investigate', 'REGION_006');
-  assert.throws(() => m.order(p, 'investigate', 'REGION_007'), /action points/);
+  assert.throws(() => m.order(p, 'investigate', 'REGION_007'), new RegExp(`command points|${MAX_CONCURRENT_OPS} operations`));
   assert.throws(() => m.order(players.FTM, 'stabilise', 'REGION_001'), /not available/);
-  resolve(m);
-  assert.equal(m.world.orgs.WATO.funds >= funds - 2, true);
-  assert.equal(p.ap, AP_PER_PLAYER);
-  assert.equal(playerView(m, p).you.apUsed, 0, 'AP reset next round');
+  assert.equal(m.world.regions.REGION_001.stability, stab, 'nothing happens before the timer ends');
+  run(m, Math.ceil((op.endAt - m.now()) / 1000) + 1);
+  assert.ok(op.done);
+  assert.ok(m.world.regions.REGION_001.stability > stab, 'effect lands on completion');
+  const cp = p.cp;
+  run(m, 60);
+  assert.ok(p.cp > cp, 'command points refill');
 });
 
-test('simultaneous orders resolve identically regardless of submission order', () => {
-  const run = (reverse) => {
+test('the same seed and the same actions produce the same world', () => {
+  const play = () => {
     const { m, players } = sixPlayerMatch({ seed: 99 });
-    const orders = [
-      [players.FTM, 'agitate', 'REGION_015'],
-      [players.WATO, 'stabilise', 'REGION_015'],
-      [players.SCC, 'aid', 'REGION_015'],
-      [players.PLF, 'organise', 'REGION_004'],
-    ];
-    for (const [p, a, t] of reverse ? orders.reverse() : orders) m.order(p, a, t);
+    m.order(players.FTM, 'agitate', 'REGION_015');
+    m.order(players.WATO, 'stabilise', 'REGION_015');
+    m.order(players.SCC, 'aid', 'REGION_015');
+    m.order(players.PLF, 'organise', 'REGION_004');
     resolve(m);
     return JSON.stringify(m.world.regions);
   };
-  assert.equal(run(false), run(true));
+  assert.equal(play(), play());
 });
 
 test('outreach shifts country influence and can change alignment', () => {
   const { m, players } = sixPlayerMatch();
   const before = m.world.influence.MX.EAC;
-  for (let r = 0; r < 3; r++) {
-    m.order(players.EAC, 'outreach', 'MX');
-    m.order(players.EAC, 'outreach', 'MX');
-    resolve(m);
+  for (let r = 0; r < 4; r++) {
+    for (let k = 0; k < 2; k++) {
+      if (players.EAC.cp < 1) run(m, 61);
+      m.order(players.EAC, 'outreach', 'MX');
+      run(m, 22);
+    }
   }
   assert.ok(m.world.influence.MX.EAC > before + 20);
   assert.equal(m.world.alignment.MX.alliance, 'EAC');
@@ -180,7 +188,6 @@ test('double agents can be exposed by an internal investigation', () => {
   m.order(players.WATO, 'accuse', a.id);
   resolve(m);
   assert.equal(a.exposed, true);
-  assert.equal(a.ap, 1, 'exposed agent loses an action point');
   assert.throws(() => m.order(a, 'leak', null), /exposed/);
 });
 
@@ -209,7 +216,7 @@ test('the match ends after 12 rounds with exactly one organisation winner', () =
 
 test('eight collapsed regions end the match immediately', () => {
   const { m } = sixPlayerMatch();
-  Object.values(m.world.regions).slice(0, 8).forEach((r) => { r.stability = 5; });
+  Object.values(m.world.regions).slice(0, 8).forEach((r) => { r.stability = 0; r.pressure = 99; });
   resolve(m);
   assert.equal(m.phase, 'finished');
   assert.equal(m.outcome.global.side, 'crisis');
@@ -243,10 +250,20 @@ test('timers advance phases and pause when everyone is away', () => {
   assert.equal(m.round, 2, 'no progress while paused');
 });
 
-test('everyone ready resolves the round early', () => {
-  const { m } = sixPlayerMatch();
-  for (const p of m.players) m.setReady(p, true);
-  assert.equal(m.round, 2);
+test('ceasefires freeze operations, then resume them where they were', () => {
+  const { m: m2, players: p2 } = sixPlayerMatch({ seed: 5 });
+  while (m2.round < 3) resolve(m2);
+  run(m2, Math.ceil((m2.cycleEndsAt - m2.now()) / 1000) - 10);
+  const op = m2.order(p2.WATO, 'develop', 'REGION_001');
+  run(m2, 15);
+  assert.equal(m2.phase, 'ceasefire');
+  assert.throws(() => m2.order(p2.EAC, 'stabilise', 'REGION_020'), /Ceasefire/);
+  const left = op.endAt - m2.now();
+  run(m2, 30);
+  assert.ok(!op.done, 'operations are frozen during the ceasefire');
+  run(m2, 40);
+  assert.equal(m2.phase, 'live');
+  assert.ok(op.endAt - m2.now() <= left, 'the operation keeps its remaining time');
 });
 
 test('control recomputation is stable', () => {
@@ -265,9 +282,10 @@ test('recommended moves are valid, queueable and do not consume the match RNG', 
     assert.equal(m.rng.state, before, `${org}: computing suggestions must not roll dice`);
     assert.ok(v.suggestions.length >= 1, `${org} gets at least one suggestion`);
     for (const s of v.suggestions) assert.ok(s.why && s.label);
-    const s = v.suggestions[0];
+    const s = v.suggestions.find((x) => x.action !== 'move') ?? v.suggestions[0];
+    if (s.action === 'move') { m.move(p, s.team, s.target); continue; }
     m.order(p, s.action, s.target);
-    assert.ok(!playerView(m, p).suggestions.some((x) => x.action === s.action && x.target === s.target), 'queued move drops off the list');
+    assert.ok(!playerView(m, p).suggestions.some((x) => x.action === s.action && x.target === s.target), 'running operation drops off the list');
   }
 });
 

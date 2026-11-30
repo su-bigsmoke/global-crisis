@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { playerView } from '../server/engine/view.js';
 import { seed, countriesInfected, advance, detect } from '../server/engine/outbreak.js';
 import { TICK_SECONDS, TRAIT_COST } from '../shared/rules.js';
-import { sixPlayerMatch, resolve } from './helpers.js';
+import { sixPlayerMatch, resolve, run } from './helpers.js';
 
 test('the first seeding is free and the strain grows and crosses land borders', () => {
   const { m, players } = sixPlayerMatch();
   m.world.regions.REGION_015.cells.FTM = 2;
   m.order(players.FTM, 'seed', 'NG');
-  assert.equal(m.orders.at(-1).funds, 0, 'first seeding costs nothing');
+  assert.equal(m.ops.at(-1).funds, 0, 'first seeding costs nothing');
   resolve(m);
   const ob = m.world.outbreak;
   assert.ok(ob.strains.FTM.seeded);
@@ -56,16 +56,17 @@ test('cure research needs detection, then completes and credits the researchers'
   seed(m, 'FTM', 'MX', 5);
   assert.throws(() => m.order(players.WATO, 'research', 'FTM'), /not been detected/);
   detect(m, 'FTM', 'WATO');
-  let rounds = 0;
-  while (!m.world.outbreak.strains.FTM.cured && rounds++ < 12) {
+  const s = m.world.outbreak.strains.FTM;
+  s.cure = 90;
+  let guard = 0;
+  while (!s.cured && guard++ < 20) {
     for (const p of [players.WATO, players.EAC]) {
       m.world.orgs[p.org].funds += 10;
-      m.order(p, 'research', 'FTM');
-      m.order(p, 'research', 'FTM');
+      p.cp = 4;
+      try { m.order(p, 'research', 'FTM'); } catch { /* already running */ }
     }
-    resolve(m);
+    run(m, 32);
   }
-  const s = m.world.outbreak.strains.FTM;
   assert.ok(s.cured, 'cured');
   assert.ok(s.cureCredit.WATO > 0 && s.cureCredit.EAC > 0 && s.cureCredit.SCC === 0);
   for (let i = 0; i < 6 && !s.eradicated; i++) resolve(m);

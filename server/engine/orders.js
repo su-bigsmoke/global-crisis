@@ -1,5 +1,6 @@
-// Order submission: validation, cost calculation, reservation and cancellation.
-import { ACTIONS, ALLIANCES, NETWORKS, MAX_CELLS } from '../../shared/rules.js';
+// Real-time operations: validation, costs, starting and cancelling. An operation pays command points and
+// funds when it starts and lands its effect when its timer completes (see Match.tick).
+import { ACTIONS, ALLIANCES, NETWORKS, MAX_CELLS, MAX_CONCURRENT_OPS } from '../../shared/rules.js';
 import { COUNTRY, REGION, isAdjacent } from '../data.js';
 
 export const orgKind = (org) => (NETWORKS.includes(org) ? 'network' : 'alliance');
@@ -16,11 +17,16 @@ export function fundsCost(match, org, action) {
   return Math.max(0, cost);
 }
 
-export const reservedFunds = (match, org) =>
-  match.orders.filter((o) => o.org === org && o.round === match.round).reduce((s, o) => s + o.funds, 0);
+/** Operations still running for a player. */
+export const runningOps = (match, playerId) => match.ops.filter((o) => o.playerId === playerId && !o.done);
 
-export const apUsed = (match, playerId) =>
-  match.orders.filter((o) => o.playerId === playerId && o.round === match.round).reduce((s, o) => s + o.ap, 0);
+/** Command points a player has right now (fractional). */
+export const cpOf = (player) => player.cp ?? 0;
+
+/** Does this organisation have one of its own field teams standing (not travelling) in the region? */
+export function teamIn(match, org, region, kind) {
+  return (match.world?.teams ?? []).some((t) => t.org === org && t.region === region && !t.dest && (!kind || t.kind === kind));
+}
 
 /** Region a target refers to (region id directly, or the region of a country). */
 export function targetRegion(action, target) {
@@ -34,16 +40,18 @@ export function targetRegion(action, target) {
 export function validateOrder(match, player, action, target) {
   const def = ACTIONS[action];
   if (!def) return 'Unknown action.';
-  if (match.phase !== 'orders') return 'Orders can only be submitted during the orders phase.';
+  if (match.phase === 'ceasefire') return 'Ceasefire: operations resume when it ends. Negotiate now.';
+  if (match.phase !== 'live') return 'The match is not running.';
   if (!player?.org) return 'Join an organisation first.';
   const kind = orgKind(player.org);
   if (def.side !== kind) return `${def.label} is not available to ${kind === 'network' ? 'networks' : 'alliances'}.`;
   if (def.doubleAgentOnly && !player.secret?.doubleAgent) return 'This action is not available to you.';
   if (def.doubleAgentOnly && player.exposed) return 'You have been exposed; your covert channel is closed.';
-  if (apUsed(match, player.id) + def.ap > player.ap) return 'Not enough action points this round.';
+  if (cpOf(player) + 1e-9 < def.ap) return `Not enough command points (${def.ap} needed).`;
+  if (runningOps(match, player.id).length >= MAX_CONCURRENT_OPS) return `You already run ${MAX_CONCURRENT_OPS} operations; wait for one to finish.`;
   const org = match.world.orgs[player.org];
   const cost = fundsCost(match, player.org, action);
-  if (reservedFunds(match, player.org) + cost > org.funds) return `Not enough funds (${cost} needed).`;
+  if (cost > org.funds) return `Not enough funds (${cost} needed).`;
 
   const w = match.world;
   switch (def.target) {
@@ -55,8 +63,9 @@ export function validateOrder(match, player, action, target) {
       if (action === 'organise') {
         if (r.cells[player.org] >= MAX_CELLS) return 'This region already holds the maximum number of cells.';
         const present = Object.values(w.regions).filter((x) => x.cells[player.org] > 0);
-        const ok = r.cells[player.org] > 0 || present.length === 0 || present.some((x) => isAdjacent(x.id, target));
-        if (!ok) return 'Cells can only expand into regions bordering your existing presence.';
+        const ok = r.cells[player.org] > 0 || present.length === 0 || present.some((x) => isAdjacent(x.id, target))
+          || teamIn(match, player.org, target, 'agent');
+        if (!ok) return 'Cells can only expand into regions bordering your existing presence, or where one of your agents stands.';
       }
       if (action === 'agitate' && r.cells[player.org] < 1) return 'You need at least one cell in the region.';
       if (action === 'quarantine') {
@@ -104,30 +113,56 @@ export function validateOrder(match, player, action, target) {
 }
 
 let seq = 0;
-export function submitOrder(match, player, action, target) {
+const nowOf = (match) => (match.now ? match.now() : Date.now());
+/** Seconds scaled to match speed. */
+const scaled = (match, secs) => secs * ((match.cycleSeconds || 150) / 150);
+
+/** Start an operation now. Pays command points and funds immediately. */
+export function startOp(match, player, action, target) {
   const err = validateOrder(match, player, action, target ?? null);
   if (err) throw new Error(err);
   const def = ACTIONS[action];
-  const order = {
-    id: `o${Date.now().toString(36)}${(seq++).toString(36)}`,
+  const region = targetRegion(action, target ?? null);
+  const funds = fundsCost(match, player.org, action);
+  // One of your own teams on site makes the operation 40% faster and 25% stronger.
+  const onSite = region && teamIn(match, player.org, region);
+  const t = nowOf(match);
+  const op = {
+    id: `o${t.toString(36)}${(seq++).toString(36)}`,
     round: match.round,
     playerId: player.id,
     org: player.org,
     action,
     target: target ?? null,
+    region,
     ap: def.ap,
-    funds: fundsCost(match, player.org, action),
-    phase: def.phase,
+    funds,
+    startAt: t,
+    endAt: t + scaled(match, def.secs) * 1000 * (onSite ? 0.6 : 1),
+    teamBoost: onSite ? 1.25 : 1,
+    done: false,
   };
-  match.orders.push(order);
-  player.ready = false;
-  return order;
+  player.cp = cpOf(player) - def.ap;
+  match.world.orgs[player.org].funds -= funds;
+  match.ops.push(op);
+  return op;
 }
 
-export function cancelOrder(match, player, orderId) {
-  const i = match.orders.findIndex((o) => o.id === orderId && o.playerId === player.id && o.round === match.round);
-  if (i < 0) throw new Error('Order not found.');
-  if (match.phase !== 'orders') throw new Error('Orders are locked.');
-  match.orders.splice(i, 1);
-  player.ready = false;
+/** Cancel within the first five seconds for a full refund; later cancels refund nothing. */
+export function cancelOp(match, player, id) {
+  const op = match.ops.find((o) => o.id === id && o.playerId === player.id && !o.done);
+  if (!op) throw new Error('Operation not found.');
+  const t = nowOf(match);
+  if (t - op.startAt <= 5000) {
+    player.cp = Math.min(player.cpMax ?? 5, cpOf(player) + op.ap);
+    match.world.orgs[op.org].funds += op.funds;
+  }
+  op.done = true;
+  op.cancelled = true;
 }
+
+// Kept for older call sites and tests.
+export const submitOrder = startOp;
+export const cancelOrder = cancelOp;
+export const apUsed = (match, playerId) => runningOps(match, playerId).length;
+export const reservedFunds = () => 0;

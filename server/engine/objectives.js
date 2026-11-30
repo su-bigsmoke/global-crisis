@@ -49,8 +49,9 @@ export const ORG_OBJECTIVES = {
     progress: (w) => Math.min(1, Math.max(countriesInfected(w.outbreak, 'FTM'), w.outbreak.strains.FTM.peakCountries) / 35),
   },
   PLF: {
-    text: 'The PLF strain is present in 8 regions on trade routes.',
-    progress: (w) => Math.min(1, [...ROUTE_REGIONS].filter((id) => REGION[id].members.some((m) => w.outbreak.infection[m].PLF >= 0.5)).length / 8),
+    text: 'The PLF strain reaches 8 regions on trade routes.',
+    progress: (w) => Math.min(1, Math.max(w.outbreak.strains.PLF.peakRouteRegions || 0,
+      [...ROUTE_REGIONS].filter((id) => REGION[id].members.some((m) => w.outbreak.infection[m].PLF >= 0.5)).length) / 8),
   },
 };
 

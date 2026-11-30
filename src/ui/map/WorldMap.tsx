@@ -1,9 +1,10 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Layer, OrgId, Selection, View, WorldGeo } from '../types';
+import type { Layer, OrgId, Selection, Team, View, WorldGeo } from '../types';
 import { COUNTRIES, COUNTRY, REGION, REGIONS, REGION_BBOX, REGION_CENTROIDS, ROUTES, NEUTRAL, NONPLAYABLE, ORG, orgColor } from '../data';
 import membership from '../../../shared/membership.json';
 import { Icon } from '../Icons';
 import { MapFx } from './MapFx';
+import { LiveLayer } from './LiveLayer';
 import { STRAIN_COLORS } from '../../../shared/rules.js';
 
 const STRAIN_COLOR = STRAIN_COLORS as Record<string, string>;
@@ -56,11 +57,16 @@ interface Props {
   selection: Selection;
   onSelect: (s: Selection) => void;
   focus: { region: string; n: number } | null;
+  deploy?: Team | null;
+  onTeam?: (t: Team) => void;
 }
 
 type Box = { x: number; y: number; w: number; h: number };
 
-export function WorldMap({ geo, view, layer, selection, onSelect, focus }: Props) {
+export function WorldMap({ geo, view, layer, selection, onSelect, focus, deploy = null, onTeam }: Props) {
+  const [hover, setHover] = useState<string | null>(null);
+  const deployRef = useRef(deploy);
+  deployRef.current = deploy;
   const svgRef = useRef<SVGSVGElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const W = geo?.width ?? 2000;
@@ -171,12 +177,17 @@ export function WorldMap({ geo, view, layer, selection, onSelect, focus }: Props
     if (d.pointers.size < 2) d.dist = undefined;
     if (d.pointers.size === 0) d.last = undefined;
   };
+  // Read through refs: the memoised country layer keeps the first closure.
+  const selectRef = useRef(onSelect);
+  selectRef.current = onSelect;
+  const layerRef = useRef(layer);
+  layerRef.current = layer;
   const click = (id: string) => {
     if (drag.current.moved) return;
     const c = COUNTRY[id];
     if (!c) return;
-    if (layer === 'regions' && c.region) onSelect({ type: 'region', id: c.region });
-    else onSelect({ type: 'country', id });
+    if (layerRef.current === 'regions' && c.region) selectRef.current({ type: 'region', id: c.region });
+    else selectRef.current({ type: 'country', id });
   };
 
   // ------------------------------------------------------------------ fills per layer
@@ -234,7 +245,7 @@ export function WorldMap({ geo, view, layer, selection, onSelect, focus }: Props
     if (!geo) return null;
     return COUNTRIES.map((c) => (
       <path key={c.id} d={geo.countries[c.id]} fill={fills[c.id]} className={`country${c.playable ? '' : ' np'}`}
-        onClick={() => click(c.id)}>
+        onClick={() => click(c.id)} onMouseEnter={() => { if (deployRef.current && c.region) setHover(c.region); }}>
         <title>{`${c.name}${c.region ? ` — ${REGION[c.region]?.name}` : ''}${c.playable ? '' : ` (${c.status.replace('_', ' ')})`}${(() => {
           const vals = w?.outbreak.infection[c.id];
           if (!vals) return '';
@@ -277,7 +288,7 @@ export function WorldMap({ geo, view, layer, selection, onSelect, focus }: Props
 
   return (
     <div className="map-shell" ref={wrapRef}>
-      <svg ref={svgRef} className="world-map" viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet"
+      <svg ref={svgRef} className={`world-map${deploy ? ' deploying' : ''}`} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet"
         role="img" aria-label="Interactive world map" style={{ ['--lw' as string]: `${2.6 * px}px` }} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
         onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onDoubleClick={(e) => zoomAt(0.5, e.clientX, e.clientY)}>
         <defs>
@@ -398,6 +409,13 @@ export function WorldMap({ geo, view, layer, selection, onSelect, focus }: Props
               return <text key={r.id} x={c[0]} y={c[1]} fontSize={fs} textAnchor="middle" className={`map-label${r.id === selectedRegion ? ' strong' : ''}`}>{r.name}</text>;
             })}
           </g>
+        )}
+
+        {geo && view?.world && view.phase !== 'lobby' && (
+          <LiveLayer view={view} px={px} deploy={deploy} hover={deploy ? hover : null} onTeam={(t) => { if (!drag.current.moved) onTeam?.(t); }} />
+        )}
+        {deploy && hover && geo && (
+          <path d={geo.regionOutlines[hover]} fill="rgba(255,255,255,0.08)" stroke="#fff" strokeWidth={2 * px} pointerEvents="none" className="deploy-target" />
         )}
 
         {showCountryLabels && (

@@ -81,15 +81,16 @@ export function Lobby({ view, geo, act, leave }: { view: View; geo: WorldGeo | n
           <p className="muted small">{view.settings.hasPassword ? 'Password protected. Share the password separately.' : 'Anyone with the code can join.'}</p>
           <div className="eyebrow">Match settings</div>
           <div className="field">
-            <label htmlFor="ls">Round timer</label>
-            <select id="ls" disabled={!isHost} value={view.settings.orderSeconds} onChange={(e) => act('settings', { orderSeconds: Number(e.target.value) })}>
-              {[60, 120, 180, 240, 300].map((s) => <option key={s} value={s}>{s / 60} min</option>)}
+            <label htmlFor="ls">Game speed</label>
+            <select id="ls" disabled={!isHost} value={view.settings.speed ?? 'normal'} onChange={(e) => act('settings', { speed: e.target.value })}>
+              <option value="normal">Standard · 2½-minute cycles (about 35 min)</option>
+              <option value="fast">Blitz · 90-second cycles (about 20 min)</option>
             </select>
           </div>
           <label className="check"><input type="checkbox" disabled={!isHost} checked={view.settings.aiFill} onChange={(e) => act('settings', { aiFill: e.target.checked })} /> AI delegates for empty organisations</label>
           <div className="rules-brief">
             <b>Match format</b>
-            <span>12 rounds · 4 epochs · 2 action points per delegate per round · diplomatic summits before rounds 4, 7 and 10 · about 45–60 minutes.</span>
+            <span>Real time · 12 cycles · command points refill continuously · operations take time and show on the map · field teams to move · flashpoints to answer · 60-second ceasefires before cycles 4, 7 and 10 · the host can pause.</span>
           </div>
           {isHost ? (
             <button className="primary wide" disabled={!view.settings.aiFill && humans.length < 6} onClick={() => act('start')}>

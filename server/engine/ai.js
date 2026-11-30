@@ -1,9 +1,10 @@
 // Move candidates with reasons. The AI plays the first valid ones; human players see the same list as
 // "recommended moves". Candidate generation takes a chooser so suggestions are deterministic and never
 // consume the match RNG.
-import { ALLIANCES, NETWORKS, ACTIONS, INFECTED, TRAIT_COST, TRAIT_MAX } from '../../shared/rules.js';
+import { ALLIANCES, NETWORKS, ACTIONS, INFECTED, TRAIT_COST, TRAIT_MAX, MAX_CONCURRENT_OPS } from '../../shared/rules.js';
 import { COUNTRY, REGION, REGION_COUNTRIES, isAdjacent } from '../data.js';
-import { validateOrder, submitOrder, apUsed } from './orders.js';
+import { validateOrder, startOp, runningOps, cpOf } from './orders.js';
+import { moveTeam, travelSeconds, canSeeTeam } from './teams.js';
 import { acceptOrReject, activeTreaties, partnerOf } from './diplomacy.js';
 import { evolve, totalRegionInfection, strainShare, countriesInfected, regionInfection } from './outbreak.js';
 
@@ -32,6 +33,11 @@ export function candidates(match, player, choose = FIXED) {
     const live = Object.values(ob.strains).filter((s) => s.detectedRound && !s.cured)
       .sort((a, b) => strainShare(ob, b.network) - strainShare(ob, a.network));
     const target = live.length ? live[ALLIANCES.indexOf(org) % 2 % live.length] : null;
+    // Flashpoints: answering with an operation is often the fastest response.
+    for (const fp of (match.flashpoints ?? []).filter((f) => f.status === 'open')) {
+      const left = Math.round((fp.expiresAt - (match.now ? match.now() : Date.now())) / 1000);
+      add(fp.action, fp.region, `Flashpoint: "${fp.title}" (${left}s left). ${ACTIONS[fp.action].label} there answers it for influence and reputation.`);
+    }
     if (target && (strainShare(ob, target.network) >= 0.3 || choose.chance(0.7))) {
       out.unshift({ action: 'research', target: target.network,
         why: `${target.name} is in ${countriesInfected(ob, target.network)} countries (cure ${Math.round(target.cure)}%). Research earns cure credit.` });
@@ -80,7 +86,7 @@ export function candidates(match, player, choose = FIXED) {
       }
     }
     if (org.funds < 2) add('recruit', null, `Funds are low (${org.funds}): raise 3.`);
-    if (org.exposure >= 60 && home) add('conceal', home.id, `Exposure is ${Math.round(org.exposure)}: hide your strongest cells in ${rn(home.id)}.`);
+    if (org.exposure >= 45 && home) add('conceal', home.id, `Exposure is ${Math.round(org.exposure)}: hide your strongest cells in ${rn(home.id)}.`);
     const targets = held.filter((r) => !naps.has(r.controller)).sort((a, b) => b.cells[net] - a.cells[net] || b.value - a.value);
     if (targets[0]) add('agitate', targets[0].id, `${targets[0].cells[net]} cells in ${rn(targets[0].id)}: agitation raises pressure and drains stability.`);
     const frontier = Object.keys(REGION)
@@ -98,33 +104,97 @@ export function candidates(match, player, choose = FIXED) {
   return out;
 }
 
-/** Up to `n` valid, not-yet-queued recommendations for a player (no side effects). */
-export function suggestions(match, player, n = 3) {
-  if (match.phase !== 'orders' || !match.world || !player?.org || player.isAI) return [];
-  const left = player.ap - apUsed(match, player.id);
-  if (left <= 0) return [];
-  const queued = new Set(match.orders.filter((o) => o.playerId === player.id && o.round === match.round).map((o) => `${o.action}|${o.target}`));
-  const seen = new Set();
+/** Team moves worth making: { team, dest, why }. Deterministic. */
+export function teamMoves(match, org) {
+  const w = match.world;
+  if (!w?.teams) return [];
+  const t = match.now ? match.now() : Date.now();
   const out = [];
+  const mine = w.teams.filter((x) => x.org === org && !x.dest);
+  const claimed = new Set();
+  const take = (team, dest, why) => {
+    if (!team || claimed.has(team.id) || team.region === dest) return;
+    claimed.add(team.id);
+    out.push({ team: team.id, label: team.label, dest, why, eta: Math.round(travelSeconds(match, team.region, dest)) });
+  };
+  for (const fp of (match.flashpoints ?? []).filter((f) => f.status === 'open')) {
+    const left = (fp.expiresAt - t) / 1000;
+    if (ALLIANCES.includes(org)) {
+      const team = mine.find((x) => x.kind === fp.team && travelSeconds(match, x.region, fp.region) < left - 2);
+      if (team) take(team, fp.region, `Answer "${fp.title}": arrives in ${Math.round(travelSeconds(match, team.region, fp.region))}s, ${Math.round(left)}s left.`);
+    } else {
+      const agent = mine.find((x) => travelSeconds(match, x.region, fp.region) < left - 2);
+      if (agent && left < 45) take(agent, fp.region, `If nobody answers "${fp.title}", an agent there profits (+4 funds, +3 EP).`);
+    }
+  }
+  const regions = Object.values(w.regions);
+  if (ALLIANCES.includes(org)) {
+    const interest = regions.filter((r) => r.controller === org || (r.controlShare?.[org] ?? 0) >= 20);
+    const inf = (r) => totalRegionInfection(w.outbreak, r.id, org);
+    const sick = interest.filter((r) => inf(r) >= 3).sort((a, b) => inf(b) - inf(a))[0];
+    if (sick) take(mine.find((x) => x.kind === 'medical'), sick.id, `Infection in ${rn(sick.id)} is ${Math.round(inf(sick))}%: a medical team slows it and treats cases.`);
+    const shaky = interest.slice().sort((a, b) => (b.pressure - b.stability / 2) - (a.pressure - a.stability / 2))[0];
+    if (shaky && (shaky.pressure >= 30 || shaky.stability <= 55)) take(mine.find((x) => x.kind === 'stabilisation'), shaky.id, `${rn(shaky.id)} is your most fragile region (stability ${Math.round(shaky.stability)}).`);
+    const dark = regions.filter((r) => r.intel[org] < 50).sort((a, b) => b.pressure - a.pressure)[0];
+    if (dark) take(mine.find((x) => x.kind === 'intel'), dark.id, `${rn(dark.id)} is tense and unobserved: an intelligence team builds coverage and spots agents.`);
+  } else {
+    const held = new Set(regions.filter((r) => r.cells[org] > 0).map((r) => r.id));
+    const targets = regions.filter((r) => !held.has(r.id)).sort((a, b) => b.value - a.value);
+    for (const agent of mine) {
+      const dest = targets.find((r) => !out.some((o) => o.dest === r.id));
+      if (dest && t - (agent.movedAt || 0) > 60_000) take(agent, dest.id, `Send an agent to ${rn(dest.id)} (value ${dest.value}): it can organise a cell there without a bordering region.`);
+    }
+  }
+  return out;
+}
+
+/** Up to `n` valid recommendations for a player (no side effects). Includes team moves. */
+export function suggestions(match, player, n = 3) {
+  if (match.phase !== 'live' || !match.world || !player?.org || player.isAI) return [];
+  const out = [];
+  const seen = new Set();
+  const running = new Set(runningOps(match, player.id).map((o) => `${o.action}|${o.target}`));
+  for (const mv of teamMoves(match, player.org).slice(0, 1)) {
+    out.push({ action: 'move', target: mv.dest, team: mv.team, why: mv.why, label: `Move ${mv.label}`, ap: 0, eta: mv.eta });
+  }
   for (const c of candidates(match, player)) {
     const k = `${c.action}|${c.target}`;
-    if (seen.has(k) || queued.has(k)) continue;
+    if (seen.has(k) || running.has(k)) continue;
     seen.add(k);
     if (validateOrder(match, player, c.action, c.target)) continue;
-    out.push({ ...c, label: ACTIONS[c.action].label, ap: ACTIONS[c.action].ap });
+    out.push({ ...c, label: ACTIONS[c.action].label, ap: ACTIONS[c.action].ap, secs: ACTIONS[c.action].secs });
     if (out.length >= n) break;
   }
   return out;
 }
 
-export function aiOrders(match, player) {
+/** One real-time decision for an AI delegate: start an operation if affordable; move teams; evolve. */
+export function aiAct(match, player) {
   const rng = match.rng;
-  for (const c of candidates(match, player, { int: (lo, hi) => rng.int(lo, hi), chance: (p) => rng.chance(p) })) {
-    if (apUsed(match, player.id) >= player.ap) break;
-    if (c.target == null && c.action !== 'recruit') continue;
-    if (!validateOrder(match, player, c.action, c.target)) submitOrder(match, player, c.action, c.target);
+  let acted = false;
+  if (match.phase !== 'live') return false;
+  const firstOfOrg = match.players.find((p) => p.isAI && p.org === player.org) === player;
+  if (firstOfOrg) {
+    for (const mv of teamMoves(match, player.org)) {
+      const team = match.world.teams.find((x) => x.id === mv.team);
+      if (team && !team.dest && (match.now() - (team.movedAt || 0) > 30_000 || mv.why.includes('"'))) {
+        try { moveTeam(match, player, mv.team, mv.dest); acted = true; } catch { /* ignore */ }
+      }
+    }
+  }
+  if (cpOf(player) >= 1 && runningOps(match, player.id).length < MAX_CONCURRENT_OPS) {
+    for (const c of candidates(match, player, { int: (lo, hi) => rng.int(lo, hi), chance: (p) => rng.chance(p) })) {
+      if (c.target == null && c.action !== 'recruit') continue;
+      if (!validateOrder(match, player, c.action, c.target)) { startOp(match, player, c.action, c.target); acted = true; break; }
+    }
   }
   if (NETWORKS.includes(player.org)) aiEvolve(match, player);
+  return acted;
+}
+
+/** Legacy batch helper (tests, tools): start as many operations as command points allow. */
+export function aiOrders(match, player) {
+  for (let i = 0; i < 4; i++) if (!aiAct(match, player)) break;
   player.ready = true;
 }
 

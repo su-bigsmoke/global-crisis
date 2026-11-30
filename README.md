@@ -1,4 +1,4 @@
-# GLOBAL CRISIS — v0.3.0
+# GLOBAL CRISIS — v0.4.0
 
 A browser-based, real-time multiplayer geopolitical strategy and social-deduction game played on an accurate map of Earth. Four fictional alliances and two fictional transnational networks compete over 22 real-world strategic regions through diplomacy, secret treaties and double agents, while each network spreads and evolves its own invented strain and the alliances race to detect, quarantine and cure it.
 
@@ -9,6 +9,9 @@ All organisations, factions and threat mechanics are fictional and abstract.
 
 ## What is in this version
 
+New in 0.4 — real time. No more turns: command points refill continuously, operations take 10–45 seconds and visibly fill up on the map before they land (two at a time, cancellable), field teams (intelligence, medical, stabilisation; agents for networks) travel border to border and work wherever they stand, flashpoints pop up with 60-second countdowns for alliances to race to, 150-second cycles (or 90-second Blitz) pay income and move the world on, ceasefires freeze everything for 60 seconds of diplomacy, and the host can pause. The map gained moving team tokens with marching trails, deploy-by-click with a route and travel-time preview, operation progress rings with radar sweeps and pulses, supply streaks from home regions, landing bursts and labels, flashpoint countdown rings and alarms, and a live cycle clock.
+
+
 New in 0.3: player-driven outbreak (each network picks a parody strain of a historical outbreak — The Bleak Death, Strasbourg Disco Fever, CORVID-19, Ebolero, HIVeto and six more — then seeds and evolves it; per-country spread across land borders, regions, trade routes and air hubs; detection, quarantine and a per-strain cure race with research credit), a world that advances every 5 seconds between turns, and an animated map (outbreak layer, hotspot pulses, infection ripples, flight arcs, trade-route traffic, collapse shockwaves, cure waves, action pulses, round banner, news ticker).
 
 - Real world map: all Natural Earth 1:50m countries in the Equal Earth projection, bundled locally (no map service, no API key). Pan, wheel/pinch zoom, country and region selection.
@@ -16,14 +19,14 @@ New in 0.3: player-driven outbreak (each network picks a parody strain of a hist
 - 22 strategic regions (`REGION_001`–`REGION_022`) with adjacency, trade routes and economic value.
 - Original alliance membership spread across continents, with contested and 74 neutral countries.
 - Seven map layers with legends: political control, strategic regions, diplomatic relations, trade routes, threat pressure, intelligence, infrastructure.
-- Authoritative server engine: 12 rounds, 4 epochs, summits, 2 AP per delegate, 16 actions, simultaneous phase-ordered resolution, collapse and recovery, emergency administration, income.
+- Authoritative real-time server engine: 12 cycles, 4 epochs, ceasefires, command points, timed operations, field teams, flashpoints, pause, collapse and recovery, emergency administration, income.
 - Diplomacy: global, organisation and pairwise private channels; five treaty types with terms, duration, public/secret visibility, breach penalties, denunciation, leaks and infiltration.
 - Social deduction: secret personal objectives, a double agent at 7+ players, covert disclosure, internal investigations.
 - Three-layer victory: global outcome, a single deterministic organisation winner (optional negotiated co-winner), individual objectives.
 - Multiple simultaneous private matches with codes, invite links (`/?join=CODE`), optional passwords, AI delegates for empty seats, token-based reconnection, host handover, lobby clean-up, rate limiting.
 - Per-player state: each client receives only what that player may see (no other organisations' funds, orders, private messages or secret treaties; network cells only with 50+ intelligence).
 - Responsive layout: desktop command centre; tablet and phone with drawers and a bottom sheet.
-- Onboarding: a role briefing at match start (organisation goal, secret objective, strain, double-agent instructions, how a round works), a guided checklist for rounds 1–3 with "Show me" buttons that open the right panel, select a suggested region or country and highlight the control to press, and an advisor for the rest of the match (unused action points near the deadline, waiting proposals, detected strains, collapses, quarantine suggestions). Guidance (briefing, first steps, recommended moves with one-click Queue, advisor, round reports) is on by default; switch it off or on with the Guide button in the top bar.
+- Onboarding: a role briefing at match start (organisation goal, secret objective, strain, double-agent instructions, how real time works), a guided checklist for cycles 1–3 with "Show me" buttons that open the right panel, select a suggested region or country and highlight the control to press, and an advisor for the rest of the match (full command points with nothing running, open flashpoints, waiting proposals, detected strains, collapses, quarantine suggestions). Guidance (briefing, first steps, recommended moves with one-click Start or Send, advisor, cycle reports) is on by default; switch it off or on with the Guide button in the top bar.
 
 ## Run locally
 
@@ -32,7 +35,7 @@ Requires Node.js 20+ (22 recommended).
 ```bash
 npm install
 npm run dev        # Vite on :5173 (proxies Socket.IO) + server on :3000
-npm test           # 44 tests including a scripted 12-round match
+npm test           # 52 tests including a scripted real-time match
 npm run build && npm start   # production-like on http://localhost:3000
 ```
 

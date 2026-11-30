@@ -64,11 +64,12 @@ export function orgScores(match, global) {
       // Breadth across regions, not population share (which would just reward starting next to India).
       st.peakRegions = Math.max(st.peakRegions || 0, regionsWithStrain(w.outbreak, org).length);
       parts.regions = 10 * Math.min(1, st.peakRegions / 14);
-      parts.cells = 10 * Math.min(1, cells.length / 9);
-      parts.collapse = 10 * Math.min(1, cells.filter((r) => r.collapsed).length / 3);
+      parts.cells = 10 * Math.min(1, cells.length / 5);
+      // Turmoil: regions where you hold cells that collapsed or sit at 60+ pressure.
+      parts.collapse = 10 * Math.min(1, cells.filter((r) => r.collapsed || r.pressure >= 60).length / 3);
       parts.secrecy = 5 * (1 - o.exposure / 100);
       parts.uncured = st.seeded && !st.cured ? 8 : 0;
-      parts.global = global.side === 'crisis' ? 10 : global.side === 'coalition' ? -10 : 0;
+      parts.global = global.side === 'crisis' ? 10 : global.side === 'coalition' ? -4 : 0;
     }
     parts.objective = 15 * ORG_OBJECTIVES[org].progress(w);
     parts.accords = 3 * match.treaties.filter((t) => t.status === 'active' && t.kind === 'accord' && t.parties.includes(org)).length;

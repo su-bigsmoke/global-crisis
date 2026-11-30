@@ -8,6 +8,9 @@ import { ORG_OBJECTIVES } from './objectives.js';
 import { apUsed } from './orders.js';
 import { crisisIndex, orgScores, globalOutcome } from './victory.js';
 import { suggestions } from './ai.js';
+import { canSeeTeam } from './teams.js';
+import { runningOps } from './orders.js';
+import { CP_MAX, CP_REGEN_SECONDS } from '../../shared/rules.js';
 
 export const channelAllowed = (player, channel) => {
   if (channel === 'global') return true;
@@ -49,13 +52,22 @@ export function playerView(match, player) {
     epochName: EPOCHS[match.epoch - 1]?.name,
     deadline: match.deadline,
     paused: !!match.paused,
-    serverNow: Date.now(),
-    settings: { orderSeconds: match.settings.orderSeconds, aiFill: match.settings.aiFill, hasPassword: !!match.password },
+    serverNow: match.now ? match.now() : Date.now(),
+    settings: { orderSeconds: match.settings.orderSeconds, aiFill: match.settings.aiFill, hasPassword: !!match.password, speed: match.settings.speed },
+    clock: {
+      cycleEndsAt: match.cycleEndsAt ?? null, ceasefireEndsAt: match.phase === 'ceasefire' ? match.ceasefireEndsAt : null,
+      cycleSeconds: match.cycleSeconds ?? null, pausedBy: match.paused ? match.pausedBy : null,
+      pausedAt: match.paused ? match.pausedAt : null,
+      // Operations, teams, command points and the cycle clock stand still from this moment (ceasefire or pause).
+      frozenAt: match.phase === 'ceasefire' ? match.ceasefireStartedAt ?? null : match.paused ? match.pausedAt : null,
+    },
     hostId: match.hostId,
     players: match.players.map((p) => publicPlayer(p, match)),
     you: {
       id: player.id, name: player.name, org, preferred: player.preferred ?? null, role: player.role, ap: player.ap,
       apUsed: apUsed(match, player.id), ready: !!player.ready, exposed: !!player.exposed,
+      cp: Math.round((player.cp ?? 0) * 1000) / 1000, cpMax: player.cpMax ?? CP_MAX, cpSeconds: match.world ? match.cpSeconds : CP_REGEN_SECONDS,
+      cpRate: player.org && match.world?.orgs[player.org]?.emergency ? 0.5 : 1, running: match.ops ? runningOps(match, player.id).length : 0,
       objective: player.secret?.objective ?? null,
       doubleAgent: player.secret?.doubleAgent ?? null,
     },
@@ -96,7 +108,18 @@ export function playerView(match, player) {
       members: match.players.filter((p) => p.org === id).map((p) => p.id),
     };
   }
-  const orders = match.orders.filter((o) => o.round === match.round && o.org === org);
+  const t = match.now ? match.now() : Date.now();
+  const PUBLIC_OPS = new Set(['aid', 'stabilise', 'develop', 'quarantine', 'lift', 'research', 'recover']);
+  const opView = (o) => ({ id: o.id, org: o.org, playerId: o.playerId, action: o.action, target: o.target, region: o.region,
+    startAt: o.startAt, endAt: o.endAt, done: o.done, cancelled: !!o.cancelled, ap: o.ap, funds: o.funds });
+  const orders = (match.ops ?? []).filter((o) => o.org === org && !o.done).map(opView);
+  const ops = (match.ops ?? []).filter((o) => (!o.done || t - (o.completedAt ?? 0) < 8000)
+    && (o.org === org || (PUBLIC_OPS.has(o.action) && ALLIANCES.includes(o.org)))).map(opView);
+  const teams = (w.teams ?? []).filter((tm) => canSeeTeam(match, tm, org)).map((tm) => ({
+    id: tm.id, org: tm.org, kind: tm.kind, label: tm.label, icon: tm.icon, region: tm.region, dest: tm.dest,
+    path: tm.path ? [...tm.path] : null, departAt: tm.departAt, arriveAt: tm.arriveAt, mine: tm.org === org,
+  }));
+  const flashpoints = (match.flashpoints ?? []).filter((f) => f.status === 'open' || t - (f.resolvedAt ?? f.expiresAt) < 20000).map((f) => ({ ...f }));
 
   // Live standing: your own score, breakdown and rank (other organisations' scores stay private).
   let standing = null;
@@ -152,6 +175,9 @@ export function playerView(match, player) {
       },
     },
     orders,
+    ops,
+    teams,
+    flashpoints,
     treaties: match.treaties.filter((t) => canSeeTreaty(match, t, org)).map((t) => ({
       ...t, known: !t.parties.includes(org) && t.visibility === 'secret',
     })),

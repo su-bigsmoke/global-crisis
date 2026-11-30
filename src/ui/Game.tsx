@@ -7,7 +7,10 @@ import { Icon } from './Icons';
 import { SituationPanel, DiplomacyPanel, IntelligencePanel, OperationsPanel, ObjectivesPanel, OutbreakPanel } from './Panels';
 import { Outcome } from './Outcome';
 import { Briefing, GuidePanel, RoundRecap, useGuide } from './Guide';
-import { ROUNDS, STRAIN_COLORS, EPOCHS } from '../../shared/rules.js';
+import { ROUNDS, STRAIN_COLORS, EPOCHS, CEASEFIRE_CYCLES } from '../../shared/rules.js';
+import { cpNow, cycleLeft, fmt, gameNow, nextCpIn, opProgress, opSecondsLeft, useNow } from './clock';
+import { ACTION_DEFS, targetName, teamGlyph } from './live';
+import type { Team } from './types';
 
 const STRAIN_COLOR = STRAIN_COLORS as Record<string, string>;
 
@@ -21,14 +24,6 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'objectives', label: 'Objectives', icon: 'flag' },
 ];
 
-function useCountdown(view: View) {
-  const [now, setNow] = useState(Date.now());
-  const offset = useMemo(() => view.serverNow - Date.now(), [view.serverNow]);
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
-  if (!view.deadline) return null;
-  return Math.max(0, Math.round((view.deadline - (now + offset)) / 1000));
-}
-
 export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | null; act: Act; leave: () => void }) {
   const [tab, setTab] = useState<Tab>('situation');
   const [layer, setLayer] = useState<Layer>('outbreak');
@@ -40,31 +35,54 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
   const [showRight, setShowRight] = useState(false);
   const [eventsOpen, setEventsOpen] = useState(false);
   const [seenTreaties, setSeenTreaties] = useState(0);
-  const left = useCountdown(view);
+  const [deploy, setDeploy] = useState<Team | null>(null);
   const w = view.world!;
   const myOrg = view.you.org as OrgId;
   const org = ORG[myOrg];
   const mine = w.orgs[myOrg];
-  const apLeft = view.you.ap - view.you.apUsed;
+  const isHost = view.hostId === view.you.id;
 
-  const select = useCallback((s: Selection) => { setSelection(s); setTab('situation'); setShowRight(true); }, []);
+  // Deploy mode: a team is picked, the next map click sends it.
+  const select = useCallback((s: Selection) => {
+    if (deploy && s) {
+      const region = s.type === 'region' ? s.id : COUNTRY[s.id]?.region;
+      if (region) act('move', { team: deploy.id, region });
+      setDeploy(null);
+      return;
+    }
+    setSelection(s); setTab('situation'); setShowRight(true);
+  }, [deploy, act]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.closest('input,textarea,select')) return;
+      if (e.key === 'Escape') setDeploy(null);
+      if (e.key === ' ' && isHost && view.phase !== 'finished') { e.preventDefault(); act('pause'); }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [isHost, view.phase, act]);
   const focusRegion = useCallback((id: string) => {
     setSelection({ type: 'region', id });
     setFocus((f) => ({ region: id, n: (f?.n ?? 0) + 1 }));
     setTab('situation');
   }, []);
 
-  // Banner when a round resolves.
+  // Banner when a cycle ends, a ceasefire starts or ends, or the match finishes.
+  const lastPhase = useRef(view.phase);
   useEffect(() => {
-    if (view.round === lastRound.current) return;
+    const roundChanged = view.round !== lastRound.current;
+    const phaseChanged = view.phase !== lastPhase.current;
+    if (!roundChanged && !phaseChanged) return;
     lastRound.current = view.round;
+    lastPhase.current = view.phase;
     const epochStart = (view.round - 1) % 3 === 0;
-    setBanner({
-      round: view.round,
-      text: view.phase === 'finished' ? 'Match concluded' : `Round ${view.round}`,
-      sub: epochStart ? `Epoch ${['I', 'II', 'III', 'IV'][view.epoch - 1]} — ${EPOCHS[view.epoch - 1].name}` : view.phase === 'summit' ? 'Diplomatic summit' : 'Orders open',
-    });
-    const t = setTimeout(() => setBanner(null), 3200);
+    let b: { round: number; text: string; sub: string } | null = null;
+    if (view.phase === 'finished') b = { round: view.round, text: 'Match concluded', sub: '' };
+    else if (view.phase === 'ceasefire') b = { round: view.round, text: 'Ceasefire', sub: '60 seconds of diplomacy · operations frozen' };
+    else if (phaseChanged && !roundChanged) b = { round: view.round + 0.5, text: 'Ceasefire over', sub: `Cycle ${view.round} · operations resume` };
+    else b = { round: view.round, text: `Cycle ${view.round}`, sub: epochStart ? `Epoch ${['I', 'II', 'III', 'IV'][view.epoch - 1]} — ${EPOCHS[view.epoch - 1].name}` : 'Income paid · the world moves on' };
+    setBanner(b);
+    const t = setTimeout(() => setBanner(null), 3000);
     return () => clearTimeout(t);
   }, [view.round, view.phase, view.epoch]);
 
@@ -78,7 +96,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
     if (view.round !== lastStanding.current.round) {
       if (view.round > 1) setRecap({ ...lastStanding.current, round: view.round - 1 });
       lastStanding.current = { round: view.round, score: view.standing?.score ?? null, rank: view.standing?.rank ?? null };
-    } else if (view.phase === 'orders' && view.standing) {
+    } else if (view.phase === 'live' && view.standing) {
       lastStanding.current = { ...lastStanding.current, score: view.standing.score, rank: view.standing.rank };
     }
   }, [view.round, view.phase, view.standing]);
@@ -97,8 +115,6 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
   const incoming = (view.treaties ?? []).filter((t) => t.status === 'proposed' && t.parties[1] === myOrg).length;
   useEffect(() => { if (tab === 'diplomacy') setSeenTreaties(incoming); }, [tab, incoming]);
 
-  const phaseLabel = view.phase === 'summit' ? 'Diplomatic summit' : view.phase === 'orders' ? 'Orders open' : 'Match complete';
-  const mm = left == null ? '--:--' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   const ownRegions = Object.values(w.regions).filter((r) => r.controller === myOrg);
   const ownCells = Object.values(w.regions).filter((r) => (r.cells?.[myOrg] ?? 0) > 0);
   const events = view.events ?? [];
@@ -117,7 +133,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
           ))}
         </nav>
         <div className="top-status">
-          <span className="pill">Round <b>{view.round}</b>/{ROUNDS}</span>
+          <CycleClock view={view} />
           <span className="pill hide-md">Epoch <b>{['I', 'II', 'III', 'IV'][view.epoch - 1]}</b> · {view.epochName}</span>
           {view.standing && <span className="pill standing" title="Your organisation's current score and rank">#{view.standing.rank}/{view.standing.of} · {Math.round(view.standing.score)} pts</span>}
           <span className="pill infection" title="World infection (strains you know about)"><i className="pulse-dot" /> {w.crisis.infection}%</span>
@@ -129,7 +145,6 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
               </span>
             );
           })}
-          <span className={`pill timer ${left != null && left <= 20 ? 'urgent' : ''}`}><Icon name="clock" /> {view.paused ? 'Paused' : mm}</span>
           <span className="pill hide-md"><Icon name="users" /> {view.players.filter((p) => !p.isAI && p.connected).length}/{view.players.filter((p) => !p.isAI).length}</span>
         </div>
         <button className={`guide-toggle ${guideOn ? 'on' : ''}`} data-guide="guide-toggle"
@@ -153,7 +168,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
             {view.you.exposed && <p className="secret-banner bad"><Icon name="alert" /> You have been exposed</p>}
             {mine.emergency && <p className="secret-banner bad"><Icon name="alert" /> Emergency administration</p>}
             <div className="stat-grid">
-              <div><small>Action points</small><b>{apLeft}/{view.you.ap}</b></div>
+              <div className="span2"><small>Command points</small><CpMeter view={view} /></div>
               <div><small>Funds</small><b>{mine.funds}</b></div>
               <div><small>Reputation</small><b>{mine.reputation}</b></div>
               {org?.kind === 'alliance'
@@ -163,7 +178,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
             <div className="eyebrow">Members</div>
             <ul className="members">
               {view.players.filter((p) => p.org === myOrg).map((p) => (
-                <li key={p.id}><i className={p.connected ? 'on' : ''} />{p.name}<small>{p.role}{p.ready ? ' · ready' : ''}</small></li>
+                <li key={p.id}><i className={p.connected ? 'on' : ''} />{p.name}<small>{p.role}</small></li>
               ))}
             </ul>
           </section>
@@ -205,12 +220,17 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
         </aside>
 
         <main className="map-column">
-          <WorldMap geo={geo} view={view} layer={layer} selection={selection} onSelect={select} focus={focus} />
+          <WorldMap geo={geo} view={view} layer={layer} selection={selection} onSelect={select} focus={focus}
+            deploy={deploy} onTeam={(t) => { if (t.mine && view.phase === 'live') setDeploy((d) => (d?.id === t.id ? null : t)); else focusRegion(t.region); }} />
+          <FlashpointStack view={view} onGo={(id) => { focusRegion(id); setShowRight(true); }} />
+          {deploy && <div className="deploy-hint"><b className="team-glyph" style={{ background: org?.color }}>{teamGlyph(deploy)}</b>
+            Click a region to send your {deploy.label.toLowerCase()} · <button className="ghost small" onClick={() => setDeploy(null)}>Cancel (Esc)</button></div>}
+          {view.paused && <div className="paused-veil"><b>Paused</b><span>{view.clock?.pausedBy === 'away' ? 'Every delegate is away.' : isHost ? 'Press Resume or Space to continue.' : 'The host paused the match.'}</span></div>}
           <Ticker events={events} />
           {banner && <div className="round-banner" key={banner.round}><b>{banner.text}</b><span>{banner.sub}</span></div>}
           <div className="guide-column">
             {recap && <RoundRecap view={view} prev={recap} onClose={() => setRecap(null)} />}
-            <GuidePanel view={view} controls={controls} secondsLeft={left} guide={guide} act={act} />
+            <GuidePanel view={view} controls={controls} secondsLeft={cycleLeft(view)} guide={guide} act={act} />
           </div>
           <div className="layer-bar" data-guide="layers" role="toolbar" aria-label="Map layers">
             <Icon name="layers" />
@@ -236,20 +256,20 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
           <button className="feed-toggle" onClick={() => setEventsOpen((v) => !v)}><Icon name="radio" /> Events</button>
           <div className="feed-items">
             {events.slice().reverse().slice(0, eventsOpen ? 40 : 2).map((e, i) => (
-              <p key={`${e.at}-${i}`} className={`ev ${e.kind} ${e.to ? 'private' : ''}`}><span>R{e.round}</span>{e.text}</p>
+              <p key={`${e.at}-${i}`} className={`ev ${e.kind} ${e.to ? 'private' : ''}`}><span>C{e.round}</span>{e.text}</p>
             ))}
           </div>
         </div>
+        <OpsDock view={view} act={act} />
         <div className="footer-actions">
-          <span className="phase-tag">{phaseLabel}</span>
-          <span className="muted hide-sm">{apLeft} AP · {(view.orders ?? []).filter((o) => o.playerId === view.you.id).length} orders</span>
-          {view.phase !== 'finished' && (
-            <button data-guide="submit" className={`primary ${view.you.ready ? 'is-ready' : ''}`} onClick={() => act('ready', { ready: !view.you.ready })}>
-              {view.you.ready ? <><Icon name="check" /> Ready — waiting</> : view.phase === 'summit' ? 'End summit' : 'Submit orders'}
+          {isHost && view.phase !== 'finished' && (
+            <button className={view.paused ? 'primary' : 'secondary'} data-guide="pause" onClick={() => act('pause')} title="Host: pause or resume (Space)">
+              <Icon name={view.paused ? 'play' : 'pause'} /> <span className="hide-sm">{view.paused ? 'Resume' : 'Pause'}</span>
             </button>
           )}
-          {view.hostId === view.you.id && view.phase !== 'finished' && (
-            <button className="ghost hide-sm" onClick={() => act('advance')} title="Host: resolve now">Resolve now</button>
+          {isHost && view.phase !== 'finished' && (
+            <button className="ghost hide-sm" onClick={() => { if (confirm(view.phase === 'ceasefire' ? 'End the ceasefire now?' : 'Skip to the end of this cycle? Running operations land immediately.')) act('advance'); }}
+              title="Host: skip ahead"><Icon name="skip" /></button>
           )}
         </div>
       </footer>
@@ -269,9 +289,9 @@ export { orgColor };
 
 /** Scrolling headline ticker for major, outbreak and global events. */
 function Ticker({ events }: { events: { text: string; kind: string; round: number; at: number }[] }) {
-  const items = events.filter((e) => ['major', 'outbreak', 'global', 'epoch'].includes(e.kind)).slice(-6).reverse();
+  const items = events.filter((e) => ['major', 'outbreak', 'global', 'epoch', 'flashpoint'].includes(e.kind)).slice(-6).reverse();
   if (!items.length) return null;
-  const text = items.map((e) => `R${e.round} · ${e.text}`);
+  const text = items.map((e) => `C${e.round} · ${e.text}`);
   return (
     <div className="ticker" aria-label="Latest headlines">
       <span className="ticker-tag">LIVE</span>
@@ -280,6 +300,96 @@ function Ticker({ events }: { events: { text: string; kind: string; round: numbe
           {[...text, ...text].map((t, i) => <span key={i}>{t}</span>)}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Cycle number, phase and countdown with a draining bar. */
+function CycleClock({ view }: { view: View }) {
+  const now = useNow(250);
+  const left = cycleLeft(view, now);
+  const total = view.phase === 'ceasefire' ? 60 : view.clock?.cycleSeconds ?? 150;
+  const frac = left == null ? 0 : Math.max(0, Math.min(1, left / total));
+  const cease = view.phase === 'ceasefire';
+  const nextCease = (CEASEFIRE_CYCLES as number[]).find((c) => c > view.round);
+  const tag = view.phase === 'finished' ? 'FINAL' : view.paused ? 'PAUSED' : cease ? 'CEASEFIRE' : 'LIVE';
+  return (
+    <span className={`pill cycle-clock ${tag.toLowerCase()} ${left != null && left <= 15 && !cease ? 'urgent' : ''}`}
+      title={nextCease && !cease ? `Ceasefire before cycle ${nextCease}` : undefined} data-guide="clock">
+      <i className="phase-dot" />
+      <b className="phase-tag">{tag}</b>
+      <span>Cycle <b>{view.round}</b>/{ROUNDS}</span>
+      <span className="clock-time"><Icon name="clock" /> {fmt(left)}</span>
+      <span className="clock-bar"><i style={{ width: `${frac * 100}%` }} /></span>
+    </span>
+  );
+}
+
+/** Command points as segmented pips that fill continuously. */
+export function CpMeter({ view, compact }: { view: View; compact?: boolean }) {
+  const now = useNow(200);
+  const cp = cpNow(view, now);
+  const next = nextCpIn(view, now);
+  return (
+    <span className={`cp-meter ${compact ? 'compact' : ''}`} data-guide="cp" title={`${cp.toFixed(1)} of ${view.you.cpMax} command points${next != null ? ` · next in ${next}s` : ' · full'}`}>
+      <span className="cp-pips">
+        {Array.from({ length: view.you.cpMax }, (_, i) => {
+          const f = Math.max(0, Math.min(1, cp - i));
+          return <i key={i} className={f >= 1 ? 'full' : ''}><b style={{ width: `${f * 100}%` }} /></i>;
+        })}
+      </span>
+      <em>{Math.floor(cp)}{next != null && !compact ? <small>+1 in {next}s</small> : null}</em>
+    </span>
+  );
+}
+
+/** Running operations as chips with progress (bottom bar). */
+function OpsDock({ view, act }: { view: View; act: Act }) {
+  const now = useNow(250);
+  const mine = (view.orders ?? []).filter((o) => !o.done);
+  return (
+    <div className="ops-dock" data-guide="ops">
+      <CpMeter view={view} compact />
+      {mine.length === 0 && <span className="muted small hide-sm">No operations running</span>}
+      {mine.map((o) => {
+        const p = opProgress(view, o, now);
+        return (
+          <span key={o.id} className="op-chip" style={{ ['--p' as string]: `${p * 360}deg`, ['--c' as string]: orgColor(o.org) }}
+            title={`${ACTION_DEFS[o.action]?.label} · ${targetName(view, o)}`}>
+            <i className="ring" />
+            <span><b>{ACTION_DEFS[o.action]?.label}</b><small>{targetName(view, o)} · {view.clock?.frozenAt ? 'frozen' : `${opSecondsLeft(view, o, now)}s`}</small></span>
+            {o.playerId === view.you.id && <button className="x" aria-label="Cancel operation" onClick={() => act('cancelOrder', { id: o.id })}><Icon name="x" size={11} /></button>}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Open flashpoints with countdowns, floating over the map. */
+function FlashpointStack({ view, onGo }: { view: View; onGo: (region: string) => void }) {
+  const now = useNow(250);
+  const t = gameNow(view, now);
+  const list = (view.flashpoints ?? []).filter((f) => f.status === 'open' || t - (f.resolvedAt ?? f.expiresAt) < 6000).slice(-4);
+  if (!list.length) return null;
+  const isNet = ORG[view.you.org!]?.kind === 'network';
+  return (
+    <div className="flash-stack" aria-live="polite">
+      {list.map((f) => {
+        const left = Math.max(0, Math.ceil((f.expiresAt - t) / 1000));
+        const frac = Math.max(0, Math.min(1, (f.expiresAt - t) / Math.max(1, f.expiresAt - f.createdAt)));
+        return (
+          <button key={f.id} className={`flash ${f.status} ${left <= 15 && f.status === 'open' ? 'urgent' : ''}`} onClick={() => onGo(f.region)}>
+            <Icon name="bolt" />
+            <span>
+              <b>{f.title}</b>
+              <small>{f.status === 'resolved' ? `Answered by ${f.resolvedBy}` : f.status === 'expired' ? 'Nobody answered' : isNet ? 'Alliances race to respond' : `Send ${f.team} team or ${ACTION_DEFS[f.action]?.label.toLowerCase()}`}</small>
+            </span>
+            {f.status === 'open' && <em>{left}s</em>}
+            {f.status === 'open' && <i className="flash-bar" style={{ width: `${frac * 100}%` }} />}
+          </button>
+        );
+      })}
     </div>
   );
 }

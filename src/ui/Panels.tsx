@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import type { Act } from './App';
-import type { OrgId, Selection, Treaty, View } from './types';
+import type { Order, OrgId, Selection, Treaty, View } from './types';
+import { cpNow, gameNow, nextCpIn, opProgress, opSecondsLeft, teamPosition, useNow } from './clock';
+import { actionRegion, myTeamIn, opSeconds, targetName, teamGlyph, teamHelp, travelSeconds } from './live';
 import { COUNTRY, ORG, ORGS, REGION, REGIONS, ROUTES, flag, orgColor, regionInfection } from './data';
 import { Icon } from './Icons';
 import { ACTIONS, TREATY_KINDS, TREATY_MAX_DURATION, RECOVERY, TRAITS, TRAIT_COST, TRAIT_MAX, STRAIN_COLORS, CURE_NEEDED, GLOBAL } from '../../shared/rules.js';
@@ -9,7 +11,7 @@ const TRAIT_DEFS = TRAITS as Record<string, { label: string; help: string }>;
 const STRAIN_COLOR = STRAIN_COLORS as Record<string, string>;
 const G = GLOBAL as Record<string, number>;
 
-type ActionDef = { side: string; ap: number; funds: number; target: string; label: string; help: string; doubleAgentOnly?: boolean };
+type ActionDef = { side: string; ap: number; funds: number; target: string; label: string; help: string; secs: number; doubleAgentOnly?: boolean };
 const ACTION_DEFS = ACTIONS as Record<string, ActionDef>;
 const KINDS = TREATY_KINDS as Record<string, { label: string; help: string }>;
 const ALL_ORGS = ORGS.map((o) => o.id) as OrgId[];
@@ -53,8 +55,9 @@ function requirement(view: View, action: string, target: string | null): string 
     if (action === 'organise') {
       if (mine >= 5) return 'This region already holds the maximum of 5 cells.';
       const home = Object.values(w.regions).filter((x) => (x.cells?.[me] ?? 0) > 0);
-      const ok = mine > 0 || home.length === 0 || home.some((x) => REGION[x.id].adjacent.includes(target));
-      if (!ok) return `Cells spread region by region. Pick a region bordering one you already hold: ${[...new Set(home.flatMap((x) => REGION[x.id].adjacent))].filter((id) => !(w.regions[id].cells?.[me])).map((id) => REGION[id].name).slice(0, 4).join(', ')}.`;
+      const agent = (view.teams ?? []).some((t) => t.mine && !t.dest && t.region === target);
+      const ok = mine > 0 || agent || home.length === 0 || home.some((x) => REGION[x.id].adjacent.includes(target));
+      if (!ok) return `Cells spread region by region, or wherever one of your agents stands. Pick a region bordering one you already hold: ${[...new Set(home.flatMap((x) => REGION[x.id].adjacent))].filter((id) => !(w.regions[id].cells?.[me])).map((id) => REGION[id].name).slice(0, 4).join(', ')}.`;
     }
     if (action === 'agitate' && mine < 1) return 'You need a cell here first: organise one in this region.';
     if (action === 'quarantine') {
@@ -85,34 +88,109 @@ function requirement(view: View, action: string, target: string | null): string 
 }
 
 function ActionList({ view, targetType, target, act, heading }: { view: View; targetType: string; target: string | null; act: Act; heading?: string }) {
+  const now = useNow(500);
   const org = view.you.org!;
   const side = ORG[org]?.kind;
-  const apLeft = view.you.ap - view.you.apUsed;
-  const reserved = (view.orders ?? []).reduce((s, o) => s + o.funds, 0);
-  const funds = (view.world?.orgs[org].funds ?? 0) - reserved;
+  const cp = cpNow(view, now);
+  const funds = view.world?.orgs[org].funds ?? 0;
   const list = Object.entries(ACTION_DEFS).filter(([, d]) => d.side === side && d.target === targetType
     && (!d.doubleAgentOnly || view.you.doubleAgent));
   if (!list.length) return null;
-  const queued = (view.orders ?? []).filter((o) => o.target === target);
+  const running = (view.orders ?? []).filter((o) => o.target === target && !o.done);
+  const busy = (view.orders ?? []).filter((o) => o.playerId === view.you.id && !o.done).length >= 2;
+  const region = target ? actionRegion(list[0][0], target) : null;
+  const team = myTeamIn(view, region);
+  const nextIn = nextCpIn(view, now);
   return (
     <div className="actions" data-guide="actions">
-      <div className="eyebrow">{heading ?? 'Available actions'}</div>
-      {queued.length > 0 && <p className="small muted">Queued here: {queued.map((o) => ACTION_DEFS[o.action]?.label).join(', ')}</p>}
+      <div className="eyebrow">{heading ?? 'Operations'}</div>
+      {team && <p className="small onsite"><b className="team-glyph" style={{ background: orgColor(org) }}>{teamGlyph(team)}</b> {team.label} on site: operations here run 40% faster and 25% stronger.</p>}
+      {running.map((o) => <RunningOp key={o.id} view={view} op={o} act={act} now={now} />)}
       {list.map(([id, d]) => {
         const cost = fundsCost(view, id);
         const why = requirement(view, id, target);
-        const blocked = why || (view.phase !== 'orders' ? (view.phase === 'summit' ? 'Orders open after the summit.' : 'Match over.')
-          : apLeft < d.ap ? 'Not enough action points left this round.' : funds < cost ? `Not enough funds (${cost} needed).` : '');
+        const { secs, onSite } = opSeconds(view, id, target);
+        const blocked = why || (view.phase === 'ceasefire' ? 'Ceasefire: operations resume when it ends.'
+          : view.phase !== 'live' ? 'Match over.'
+            : view.paused ? 'Paused.'
+              : busy ? 'Two of your operations are already running.'
+                : cp < d.ap ? `Not enough command points${nextIn != null ? ` (next in ${nextIn}s)` : ''}.`
+                  : funds < cost ? `Not enough funds (${cost} needed).` : '');
         return (
           <div key={id} className={`action-row ${blocked ? 'blocked' : ''}`}>
             <div><b>{d.label}</b><small>{d.help}</small>{blocked && <small className="why">{blocked}</small>}</div>
-            <button className="secondary" disabled={!!blocked} title={blocked || undefined}
+            <button className="secondary op-btn" disabled={!!blocked} title={blocked || `Takes ${secs}s${onSite ? ' (team on site)' : ''}`}
               onClick={() => act('order', { action: id, target })}>
-              {d.ap} AP{cost ? ` · ${cost} F` : ''}
+              <span>{d.ap} CP{cost ? ` · ${cost} F` : ''}</span><small className={onSite ? 'fast' : ''}>{secs}s</small>
             </button>
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** A running operation with a live progress bar; cancellable (refund in the first 5 seconds). */
+export function RunningOp({ view, op, act, now }: { view: View; op: Order; act: Act; now: number }) {
+  const p = opProgress(view, op, now);
+  const left = opSecondsLeft(view, op, now);
+  const refund = now - op.startAt <= 5000;
+  const mine = op.playerId === view.you.id;
+  return (
+    <div className="running-op" style={{ ['--c' as string]: orgColor(op.org) }}>
+      <div className="running-head">
+        <b>{ACTION_DEFS[op.action]?.label}</b><small>{targetName(view, op)}</small>
+        <span className="secs">{view.clock?.frozenAt ? 'frozen' : `${left}s`}</span>
+        {mine && <button className="x" title={refund ? 'Cancel (full refund)' : 'Abort (no refund)'} aria-label="Cancel operation"
+          onClick={() => act('cancelOrder', { id: op.id })}><Icon name="x" size={12} /></button>}
+      </div>
+      <div className="op-track"><i style={{ width: `${p * 100}%` }} /></div>
+    </div>
+  );
+}
+
+/** Your field teams, with a "send here" button for the given region. */
+export function TeamDeploy({ view, region, act, compact }: { view: View; region: string; act: Act; compact?: boolean }) {
+  const now = useNow(1000);
+  const teams = (view.teams ?? []).filter((t) => t.mine);
+  const here = (view.teams ?? []).filter((t) => !t.mine && !t.dest && t.region === region);
+  if (!teams.length && !here.length) return null;
+  const fp = (view.flashpoints ?? []).find((f) => f.region === region && f.status === 'open');
+  return (
+    <div className="actions team-deploy" data-guide="teams">
+      <div className="eyebrow">Field teams</div>
+      {here.length > 0 && <p className="small muted">Also here: {here.map((t) => `${t.org} ${t.label.toLowerCase()}`).join(', ')}.</p>}
+      {teams.map((t) => {
+        const pos = teamPosition(view, t, now);
+        const at = !t.dest && t.region === region;
+        const going = t.dest === region;
+        const eta = travelSeconds(view, pos.moving ? (pos.t < 0.5 ? pos.from : pos.to) : t.region, region);
+        const wanted = fp && fp.team === t.kind;
+        return (
+          <div key={t.id} className={`team-row ${wanted ? 'wanted' : ''}`}>
+            <b className="team-glyph" style={{ background: orgColor(t.org) }}>{teamGlyph(t)}</b>
+            <div><b>{t.label}</b>
+              <small>{at ? 'Here now' : going ? `Arriving in ${pos.eta}s` : t.dest ? `En route to ${REGION[t.dest].name} (${pos.eta}s)` : `In ${REGION[t.region].name}`}
+                {!compact && !at && !going ? ` · ${eta}s away` : ''}{wanted ? ' · answers the flashpoint here' : ''}</small>
+            </div>
+            {!at && !going && <button className={wanted ? 'primary small' : 'secondary small'} disabled={view.phase !== 'live' || view.paused}
+              onClick={() => act('move', { team: t.id, region })}>Send · {eta}s</button>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Open flashpoint in this region, if any. */
+function FlashpointCard({ view, region }: { view: View; region: string }) {
+  const now = useNow(500);
+  const fp = (view.flashpoints ?? []).find((f) => f.region === region && f.status === 'open');
+  if (!fp) return null;
+  const left = Math.max(0, Math.ceil((fp.expiresAt - gameNow(view, now)) / 1000));
+  return (
+    <div className="flash-card">
+      <Icon name="bolt" /><div><b>{fp.title}</b><small>{fp.text}</small></div><span className="secs">{left}s</span>
     </div>
   );
 }
@@ -183,8 +261,10 @@ export function SituationPanel({ view, selection, act, onSelect, focusRegion }: 
                 <b>{inf?.[a] ?? 0}</b>
               </div>
             ))}
-            <ActionList view={view} targetType="country" target={c.id} act={act} heading={`Actions in ${c.name}`} />
-            {c.region && <ActionList view={view} targetType="region" target={c.region} act={act} heading={`Actions in the region: ${REGION[c.region].name}`} />}
+            <ActionList view={view} targetType="country" target={c.id} act={act} heading={`Operations in ${c.name}`} />
+            {c.region && <FlashpointCard view={view} region={c.region} />}
+            {c.region && <ActionList view={view} targetType="region" target={c.region} act={act} heading={`Operations in the region: ${REGION[c.region].name}`} />}
+            {c.region && <TeamDeploy view={view} region={c.region} act={act} compact />}
           </>
         )}
       </section>
@@ -201,6 +281,7 @@ export function SituationPanel({ view, selection, act, onSelect, focusRegion }: 
       <div className="eyebrow">Strategic region · {meta.id}</div>
       <h3>{meta.name}</h3>
       <p className="small muted">{meta.coverage}</p>
+      <FlashpointCard view={view} region={r.id} />
       <div className="kv"><span>Control</span>{r.controller ? <OrgTag id={r.controller} /> : <span className="org-tag none">{r.contested ? 'Contested' : 'Uncontrolled'}</span>}</div>
       <div className="share-bar" aria-label="Control shares">
         {shares.map(([a, v]) => <i key={a} title={`${a} ${v}%`} style={{ width: `${(100 * v) / total}%`, background: orgColor(a) }} />)}
@@ -244,6 +325,7 @@ export function SituationPanel({ view, selection, act, onSelect, focusRegion }: 
         })}
       </ul>
       <ActionList view={view} targetType="region" target={r.id} act={act} />
+      <TeamDeploy view={view} region={r.id} act={act} />
     </section>
   );
 }
@@ -315,7 +397,7 @@ export function DiplomacyPanel({ view, act }: { view: View; act: Act }) {
     <section className="panel diplomacy">
       <div className="eyebrow">International relations</div>
       <h3>Negotiations</h3>
-      {view.phase === 'summit' && <p className="secret-banner"><Icon name="handshake" /> Summit in session: treaties signed now give both parties +2 reputation.</p>}
+      {view.phase === 'ceasefire' && <p className="secret-banner"><Icon name="handshake" /> Ceasefire: operations are frozen. Treaties signed now give both parties +2 reputation.</p>}
       {open.length > 0 && <><div className="eyebrow">Open proposals</div>{open.map((t) => <TreatyRow key={t.id} t={t} view={view} act={act} />)}</>}
       <div className="eyebrow">Active agreements</div>
       {active.length ? active.map((t) => <TreatyRow key={t.id} t={t} view={view} act={act} />) : <p className="small muted">No active agreements visible to you.</p>}
@@ -420,42 +502,57 @@ export function IntelligencePanel({ view, focusRegion }: { view: View; focusRegi
 
 // ================================================================== operations
 export function OperationsPanel({ view, act }: { view: View; act: Act }) {
+  const now = useNow(500);
   const me = view.you.org!;
-  const orders = view.orders ?? [];
+  const orders = (view.orders ?? []).filter((o) => !o.done);
   const mine = orders.filter((o) => o.playerId === view.you.id);
   const team = orders.filter((o) => o.playerId !== view.you.id);
+  const allies = (view.ops ?? []).filter((o) => o.org !== me && !o.done);
   const teammates = view.players.filter((p) => p.org === me && p.id !== view.you.id && !p.isAI && !p.exposed);
-  const targetName = (o: { action: string; target: string | null }) => {
-    const t = ACTION_DEFS[o.action]?.target;
-    if (!o.target) return '';
-    if (t === 'region') return REGION[o.target]?.name;
-    if (t === 'country') return COUNTRY[o.target]?.name;
-    if (t === 'player') return view.players.find((p) => p.id === o.target)?.name;
-    return o.target;
-  };
   const isAlliance = ORG[me]?.kind === 'alliance';
+  const cp = cpNow(view, now);
+  const live = view.phase === 'live' && !view.paused;
+  const myTeams = (view.teams ?? []).filter((t) => t.mine);
+  const fps = (view.flashpoints ?? []).filter((f) => f.status === 'open');
   return (
     <section className="panel">
-      <div className="eyebrow">Operations · round {view.round}</div>
-      <h3>Your orders</h3>
-      <p className="small muted">Orders are secret and resolve simultaneously when the timer ends or everyone is ready. You can cancel until then.</p>
-      {mine.length ? mine.map((o) => (
-        <div key={o.id} className="order-row">
-          <span><b>{ACTION_DEFS[o.action]?.label}</b> <small>{targetName(o)}</small></span>
-          <span className="muted small">{o.ap} AP{o.funds ? ` · ${o.funds} F` : ''}</span>
-          {view.phase === 'orders' && <button className="ghost small" onClick={() => act('cancelOrder', { id: o.id })}>Cancel</button>}
-        </div>
-      )) : <p className="small muted">No orders yet. Select a region or country on the map to act.</p>}
+      <div className="eyebrow">Operations · cycle {view.round}</div>
+      <h3>Running now</h3>
+      <p className="small muted">Operations start at once, take time, and land when their bar fills. Up to two at a time; cancel in the first 5 seconds for a full refund.</p>
+      {mine.length ? mine.map((o) => <RunningOp key={o.id} view={view} op={o} act={act} now={now} />)
+        : <p className="small muted">Nothing running. {cp >= 1 ? 'You have command points to spend: select a region or country on the map.' : 'Command points are refilling.'}</p>}
       {team.length > 0 && <>
-        <div className="eyebrow">Teammates' orders</div>
-        {team.map((o) => <div key={o.id} className="order-row"><span><b>{ACTION_DEFS[o.action]?.label}</b> <small>{targetName(o)}</small></span></div>)}
+        <div className="eyebrow">Teammates</div>
+        {team.map((o) => <RunningOp key={o.id} view={view} op={o} act={act} now={now} />)}
+      </>}
+      {allies.length > 0 && <>
+        <div className="eyebrow">Other alliances (public operations)</div>
+        {allies.slice(0, 6).map((o) => <RunningOp key={o.id} view={view} op={o} act={act} now={now} />)}
+      </>}
+      {myTeams.length > 0 && <>
+        <div className="eyebrow">Your field teams</div>
+        {myTeams.map((t) => {
+          const pos = teamPosition(view, t, now);
+          const fp = fps.find((f) => f.team === t.kind);
+          return (
+            <div key={t.id} className="team-row">
+              <b className="team-glyph" style={{ background: orgColor(t.org) }}>{teamGlyph(t)}</b>
+              <div><b>{t.label}</b><small>{t.dest ? `→ ${REGION[t.dest].name} in ${pos.eta}s` : `In ${REGION[t.region].name}`} · {teamHelp(t.kind)}</small></div>
+              {fp && !t.dest && t.region !== fp.region && isAlliance && (
+                <button className="primary small" disabled={!live} onClick={() => act('move', { team: t.id, region: fp.region })}>
+                  Answer flashpoint · {travelSeconds(view, t.region, fp.region)}s</button>
+              )}
+            </div>
+          );
+        })}
+        <p className="small muted">To move a team, select a region and press Send in its Field teams list, or click the team on the map and then a destination.</p>
       </>}
       <ActionList view={view} targetType="none" target={null} act={act} />
       {!isAlliance && (
         <div className="actions">
           <div className="eyebrow">Infiltrate an alliance</div>
           <div className="chips">{ALLIANCE_IDS.map((a) => (
-            <button key={a} className="chip link" disabled={view.phase !== 'orders'} onClick={() => act('order', { action: 'infiltrate', target: a })}>{a} · 1 AP · 1 F</button>
+            <button key={a} className="chip link" disabled={!live} onClick={() => act('order', { action: 'infiltrate', target: a })}>{a} · {ACTION_DEFS.infiltrate.ap} CP · {ACTION_DEFS.infiltrate.funds} F</button>
           ))}</div>
         </div>
       )}
@@ -464,7 +561,7 @@ export function OperationsPanel({ view, act }: { view: View; act: Act }) {
           <div className="eyebrow">Internal investigation</div>
           <p className="small muted">{ACTION_DEFS.accuse.help}</p>
           <div className="chips">{teammates.map((p) => (
-            <button key={p.id} className="chip link" disabled={view.phase !== 'orders'} onClick={() => { if (confirm(`Accuse ${p.name} of working for a network?`)) act('order', { action: 'accuse', target: p.id }); }}>Accuse {p.name}</button>
+            <button key={p.id} className="chip link" disabled={!live} onClick={() => { if (confirm(`Accuse ${p.name} of working for a network?`)) act('order', { action: 'accuse', target: p.id }); }}>Accuse {p.name}</button>
           ))}</div>
         </div>
       )}
@@ -511,9 +608,6 @@ export function OutbreakPanel({ view, act, focusRegion }: { view: View; act: Act
   const me = view.you.org!;
   const isNet = ORG[me]?.kind === 'network';
   const own = isNet ? ob.strains[me] : null;
-  const apLeft = view.you.ap - view.you.apUsed;
-  const reserved = (view.orders ?? []).reduce((s, o) => s + o.funds, 0);
-  const funds = (w.orgs[me].funds ?? 0) - reserved;
   const hotRegions = REGIONS.map((r) => ({ id: r.id, name: r.name,
     v: ob.columns.reduce((s, n, i) => s + (ob.strains[n].hidden ? 0 : regionInfection(ob, r.id, i)), 0) }))
     .filter((x) => x.v > 0.05).sort((a, b) => b.v - a.v);
@@ -522,14 +616,14 @@ export function OutbreakPanel({ view, act, focusRegion }: { view: View; act: Act
     <section className="panel outbreak-panel">
       <div className="eyebrow">Outbreak</div>
       <h3>World infection {w.crisis.infection}%</h3>
-      <p className="small muted">Strains are fictional and described only by game statistics. The world keeps moving between turns: infection advances every {ob.tickSeconds} seconds.</p>
+      <p className="small muted">Strains are fictional and described only by game statistics. Everything runs in real time: infection advances every {ob.tickSeconds} seconds.</p>
 
       {own && (
         <div className="strain-card own" style={{ ['--c' as string]: STRAIN_COLOR[me] }}>
           <div className="strain-head"><b>{own.name ?? 'Your strain'}</b><span className="ep">{own.ep ?? 0} EP</span></div>
           {own.parodyOf && <p className="parody">After {own.parodyOf}, {own.era}. {own.blurb} <b>{own.quirk}</b></p>}
           {!own.seeded ? (
-            <p className="small">Not released yet. Select a country in a region where you hold a cell and order <b>Seed outbreak</b> (free the first time). If you do not, your handlers release it after round 1.</p>
+            <p className="small">Not released yet. Select a country in a region where you hold a cell and order <b>Seed outbreak</b> (free the first time). If you do not, your handlers release it at the end of cycle 1.</p>
           ) : (
             <p className="small muted">{own.countries} countries · {own.share}% of the world · {own.detectedRound ? `detected in round ${own.detectedRound}` : 'undetected'}{own.cured ? ' · CURED' : ''}</p>
           )}
@@ -565,12 +659,7 @@ export function OutbreakPanel({ view, act, focusRegion }: { view: View; act: Act
             <div className="trait-line">{Object.entries(TRAIT_DEFS).map(([id, t]) => <span key={id}>{t.label} {s.traits?.[id] ?? 0}</span>)}</div>
             <div className="cure-bar"><div className="meter-track"><i className="cure-fill" style={{ width: `${(100 * (s.cure ?? 0)) / CURE_NEEDED}%` }} /></div><b>{s.cured ? 'Cured' : `${Math.round(s.cure ?? 0)}%`}</b></div>
             {credit.length > 0 && <small className="muted">Research credit: {credit.map(([a, v]) => `${a} ${v}`).join(' · ')}</small>}
-            {!isNet && !s.cured && (
-              <button className="secondary wide" disabled={view.phase !== 'orders' || apLeft < 1 || funds < 2}
-                onClick={() => act('order', { action: 'research', target: n })}>
-                <Icon name="flask" /> Cure research · 1 AP · 2 F
-              </button>
-            )}
+            {!isNet && !s.cured && <ActionList view={view} targetType="strain" target={n} act={act} heading="Cure research" />}
           </div>
         );
       })}

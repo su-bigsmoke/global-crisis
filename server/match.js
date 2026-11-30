@@ -3,17 +3,20 @@
 import { randomUUID, randomBytes } from 'node:crypto';
 import {
   ALLIANCES, NETWORKS, ORG_IDS, MAX_PLAYERS, MIN_PLAYERS, MAX_PER_ORG, AP_PER_PLAYER,
-  ORDER_SECONDS_DEFAULT, ORDER_SECONDS_MIN, ORDER_SECONDS_MAX, SUMMIT_SECONDS, epochOf, EPOCHS, TICK_SECONDS,
+  ORDER_SECONDS_DEFAULT, ORDER_SECONDS_MIN, ORDER_SECONDS_MAX, epochOf, EPOCHS, TICK_SECONDS,
+  CYCLE_SECONDS, CP_MAX, CP_START, CP_REGEN_SECONDS, CEASEFIRE_SECONDS,
 } from '../shared/rules.js';
-import { advance as advanceOutbreak, tickFraction, roundSeconds, evolve, assignStrains } from './engine/outbreak.js';
+import { advance as advanceOutbreak, tickFraction, evolve, assignStrains } from './engine/outbreak.js';
 import { STRAIN } from './data.js';
 import { makeRng } from './engine/rng.js';
 import { createWorld } from './engine/world.js';
 import { dealObjectives } from './engine/objectives.js';
-import { submitOrder, cancelOrder } from './engine/orders.js';
+import { startOp, cancelOp } from './engine/orders.js';
 import { proposeTreaty, respondTreaty, denounceTreaty } from './engine/diplomacy.js';
-import { resolveRound } from './engine/resolve.js';
-import { aiOrders, aiConsiderTreaty } from './engine/ai.js';
+import { applyOps, endCycle } from './engine/resolve.js';
+import { aiAct, aiConsiderTreaty } from './engine/ai.js';
+import { createTeams, teamsTick, moveTeam } from './engine/teams.js';
+import { flashpointTick, scheduleNext, answer as answerFlashpoint } from './engine/flashpoints.js';
 import { addEvent } from './engine/events.js';
 import { channelAllowed } from './engine/view.js';
 
@@ -29,7 +32,7 @@ export function makeCode() {
 const cleanName = (s, fallback) => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 24) || fallback;
 
 export class Match {
-  constructor({ code, password, orderSeconds, aiFill = true, seed, now = () => Date.now() } = {}) {
+  constructor({ code, password, orderSeconds, aiFill = true, seed, speed, now = () => Date.now() } = {}) {
     this.code = code || makeCode();
     this.password = password ? String(password).slice(0, 64) : null;
     this.now = now;
@@ -38,7 +41,9 @@ export class Match {
     this.settings = {
       orderSeconds: Math.max(ORDER_SECONDS_MIN, Math.min(ORDER_SECONDS_MAX, Number(orderSeconds) || ORDER_SECONDS_DEFAULT)),
       aiFill: !!aiFill,
+      speed: 'normal',
     };
+    if (speed === 'fast') this.settings.speed = 'fast';
     this.phase = 'lobby';
     this.round = 1;
     this.epoch = 1;
@@ -47,7 +52,9 @@ export class Match {
     this.players = [];
     this.hostId = null;
     this.world = null;
-    this.orders = [];
+    this.orders = [];     // legacy; operations live in this.ops
+    this.ops = [];
+    this.flashpoints = [];
     this.treaties = [];
     this.messages = [];
     this.events = [];
@@ -124,13 +131,14 @@ export class Match {
     this.touch();
   }
 
-  updateSettings(player, { orderSeconds, aiFill }) {
+  updateSettings(player, { orderSeconds, aiFill, speed }) {
     if (player.id !== this.hostId) throw new Error('Only the host can change settings.');
     if (this.phase !== 'lobby') throw new Error('Settings are locked after launch.');
     if (orderSeconds != null) {
       this.settings.orderSeconds = Math.max(ORDER_SECONDS_MIN, Math.min(ORDER_SECONDS_MAX, Number(orderSeconds) || ORDER_SECONDS_DEFAULT));
     }
     if (aiFill != null) this.settings.aiFill = !!aiFill;
+    if (speed === 'normal' || speed === 'fast') this.settings.speed = speed;
   }
 
   /**
@@ -168,77 +176,124 @@ export class Match {
     const humans = this.players.filter((p) => !p.isAI).length;
     if (!this.settings.aiFill && humans < MIN_PLAYERS) throw new Error(`At least ${MIN_PLAYERS} players are needed without AI delegates.`);
     this.allocate();
+    this.cycleSeconds = CYCLE_SECONDS[this.settings.speed] ?? CYCLE_SECONDS.normal;
+    this.roundSeconds = this.cycleSeconds;
     this.world = createWorld(this.rng);
+    createTeams(this.world);
     assignStrains(this, this.strainChoice);
     dealObjectives(this);
+    const t = this.now();
+    for (const p of this.players) { p.cp = CP_START; p.cpMax = CP_MAX; p.ap = CP_MAX; p.nextAiAt = t + 2000 + this.rng.int(0, 3000); }
+    this.phase = 'live';
+    this.cycleEndsAt = t + this.cycleSeconds * 1000;
+    this.deadline = this.cycleEndsAt;
+    this.lastTickAt = t;
+    this.nextTickAt = t + TICK_SECONDS * 1000;
+    scheduleNext(this);
     addEvent(this, `The crisis begins. Epoch I — ${EPOCHS[0].name}. ${EPOCHS[0].summary}`, null, 'epoch');
-    this.enterOrders();
     this.touch();
   }
 
-  // ------------------------------------------------------------------ phases and timers
-  enterOrders(fromSummit = false) {
-    this.phase = 'orders';
-    this.deadline = this.now() + this.settings.orderSeconds * 1000;
-    if (!fromSummit) this.roundSeconds = roundSeconds(this, false);
-    this.nextTickAt = this.now() + TICK_SECONDS * 1000;
-    for (const p of this.players.filter((x) => x.isAI)) aiOrders(this, p);
+  // ------------------------------------------------------------------ real-time loop
+  /** Seconds for one command point at this speed. */
+  get cpSeconds() { return CP_REGEN_SECONDS * (this.cycleSeconds / CYCLE_SECONDS.normal); }
+
+  /** Push every running timer forward (after a ceasefire or a pause). */
+  shiftTimes(ms) {
+    for (const o of this.ops) if (!o.done) { o.startAt += ms; o.endAt += ms; }
+    for (const t of this.world?.teams ?? []) if (t.dest) { t.departAt += ms; t.arriveAt += ms; }
+    for (const f of this.flashpoints) if (f.status === 'open') { f.createdAt += ms; f.expiresAt += ms; }
+    for (const k of ['cycleEndsAt', 'nextFlashAt', 'nextTickAt']) if (this[k]) this[k] += ms;
+    for (const p of this.players) if (p.nextAiAt) p.nextAiAt += ms;
+    const st = this.world?.status;
+    if (st) {
+      for (const r of Object.values(st.concealed)) for (const k of Object.keys(r)) r[k] += ms;
+      for (const k of Object.keys(st.countered)) st.countered[k] += ms;
+    }
+    this.deadline = this.phase === 'ceasefire' ? this.ceasefireEndsAt : this.cycleEndsAt;
   }
 
-  enterSummit() {
-    this.phase = 'summit';
-    this.deadline = this.now() + SUMMIT_SECONDS * 1000;
-    this.roundSeconds = roundSeconds(this, true);
-    this.nextTickAt = this.now() + TICK_SECONDS * 1000;
-    addEvent(this, `Diplomatic summit: ${SUMMIT_SECONDS} seconds for negotiation before orders open. Treaties signed now gain +2 reputation.`, null, 'epoch');
+  pause(by) {
+    if (this.paused || this.phase === 'lobby' || this.phase === 'finished') return;
+    this.paused = true;
+    this.pausedBy = by ?? null;
+    this.pausedAt = this.now();
   }
 
-  resolve() {
-    resolveRound(this);
-    this.deadline = null;
-    if (this.phase === 'summit') this.enterSummit();
-    else if (this.phase === 'orders') this.enterOrders();
+  unpause() {
+    if (!this.paused) return;
+    const ms = this.now() - this.pausedAt;
+    this.paused = false;
+    this.pausedBy = null;
+    if (this.phase === 'ceasefire') { this.ceasefireEndsAt += ms; this.ceasefireStartedAt += ms; }
+    else this.shiftTimes(ms);
+    this.lastTickAt = this.now();
+  }
+
+  togglePause(player) {
+    if (player?.id !== this.hostId) throw new Error('Only the host can pause.');
+    if (this.paused) this.unpause(); else this.pause('host');
+  }
+
+  /** Land every finished operation (in completion order). */
+  completeOps(force = false) {
+    const t = this.now();
+    const due = this.ops.filter((o) => !o.done && (force || o.endAt <= t)).sort((a, b) => a.endAt - b.endAt);
+    for (const op of due) {
+      op.done = true;
+      op.completedAt = t;
+      applyOps(this, [op]);
+      if (op.region) answerFlashpoint(this, { org: op.org, region: op.region, action: op.action });
+    }
+    if (this.ops.length > 400) this.ops = this.ops.filter((o) => !o.done || t - o.completedAt < 60_000);
+    return due.length > 0;
+  }
+
+  /** End the current cycle. Running operations carry over unless `land` (host skip / tests) lands them first. */
+  endCycleNow(land = false) {
+    if (land) this.completeOps(true);
+    endCycle(this);
+    const t = this.now();
+    if (this.phase === 'ceasefire') {
+      // Time stops for operations, teams and the outbreak; endCeasefire() shifts every timer forward.
+      this.ceasefireStartedAt = t;
+      this.ceasefireEndsAt = t + CEASEFIRE_SECONDS * 1000;
+      this.cycleEndsAt = t + this.cycleSeconds * 1000;
+      this.deadline = this.ceasefireEndsAt;
+      addEvent(this, `Ceasefire: ${CEASEFIRE_SECONDS} seconds of diplomacy. Operations and the outbreak are frozen. Treaties signed now give +2 reputation.`, null, 'epoch');
+    } else if (this.phase === 'live') {
+      this.cycleEndsAt = t + this.cycleSeconds * 1000;
+      this.deadline = this.cycleEndsAt;
+    }
     this.touch();
+  }
+
+  endCeasefire() {
+    const ms = Math.max(0, this.now() - (this.ceasefireStartedAt ?? this.now()));
+    this.phase = 'live';
+    this.shiftTimes(ms);
+    this.lastTickAt = this.now();
+    this.deadline = this.cycleEndsAt;
+  }
+
+  /** Dev/test helper and host "skip": end a ceasefire, or end the current cycle. */
+  advancePhase() {
+    if (this.phase === 'ceasefire') {
+      this.endCeasefire();
+      return;
+    }
+    if (this.phase === 'live') this.endCycleNow(true);
   }
 
   forceAdvance(player) {
-    if (player?.id !== this.hostId) throw new Error('Only the host can advance the round.');
+    if (player?.id !== this.hostId) throw new Error('Only the host can skip ahead.');
     this.advancePhase();
   }
 
-  advancePhase() {
-    if (this.phase === 'summit') { this.enterOrders(true); this.touch(); return; }
-    if (this.phase === 'orders') this.resolve();
-  }
-
-  pauseTimer() {
-    if (this.paused || !this.deadline) return;
-    this.paused = true;
-    this.remaining = Math.max(5000, this.deadline - this.now());
-  }
-
-  resumeTimer() {
-    if (!this.paused) return;
-    this.paused = false;
-    this.deadline = this.now() + (this.remaining || 30_000);
-    this.nextTickAt = this.now() + TICK_SECONDS * 1000;
-  }
-
-  setReady(player, ready) {
-    if (this.phase !== 'orders' && this.phase !== 'summit') throw new Error('Nothing to confirm right now.');
-    player.ready = !!ready;
-    this.checkAllReady();
-  }
-
-  checkAllReady() {
-    const humans = this.players.filter((p) => !p.isAI && p.connected);
-    if (humans.length && humans.every((p) => p.ready)) {
-      for (const p of humans) p.ready = false;
-      this.advancePhase();
-      return true;
-    }
-    return false;
-  }
+  // Kept for compatibility: there is no "ready" in real time.
+  setReady() {}
+  pauseTimer() { this.pause('away'); }
+  resumeTimer() { this.unpause(); }
 
   /** Called about once a second. Returns true when state changed and views must be re-sent. */
   tick() {
@@ -259,28 +314,52 @@ export class Match {
         changed = true;
       }
     }
-    if (this.phase === 'orders' || this.phase === 'summit') {
-      const anyone = humans.some((p) => p.connected);
-      if (!anyone && !this.paused) { this.pauseTimer(); changed = true; }
-      if (anyone && this.paused) { this.resumeTimer(); changed = true; }
-      // The outbreak advances continuously between turns.
-      if (!this.paused && this.world && this.nextTickAt && now >= this.nextTickAt) {
-        const left = 1 - this.world.outbreak.progress;
-        if (left > 0.0001) advanceOutbreak(this, Math.min(tickFraction(this), left));
-        this.nextTickAt = now + TICK_SECONDS * 1000;
-        changed = true;
-      }
-      if (!this.paused && this.deadline && now >= this.deadline) {
-        this.advancePhase();
-        changed = true;
-      }
+    if (this.phase !== 'live' && this.phase !== 'ceasefire') return changed;
+    const anyone = humans.some((p) => p.connected);
+    if (!anyone && !this.paused) { this.pause('away'); return true; }
+    if (anyone && this.paused && this.pausedBy === 'away') { this.unpause(); changed = true; }
+    if (this.paused) { this.lastTickAt = now; return changed; }
+
+    if (this.phase === 'ceasefire') {
+      this.lastTickAt = now;
+      if (now >= this.ceasefireEndsAt) { this.endCeasefire(); changed = true; }
+      return changed;
     }
+
+    const dt = Math.min(10, Math.max(0, (now - (this.lastTickAt ?? now)) / 1000));
+    this.lastTickAt = now;
+    // Command points refill (half speed in emergency administration).
+    for (const p of this.players) {
+      if (!p.org) continue;
+      const rate = (this.world.orgs[p.org]?.emergency ? 0.5 : 1) / this.cpSeconds;
+      p.cp = Math.min(p.cpMax ?? CP_MAX, (p.cp ?? 0) + dt * rate);
+    }
+    if (this.completeOps()) changed = true;
+    for (const team of teamsTick(this, dt)) {
+      answerFlashpoint(this, { org: team.org, region: team.region, teamKind: team.kind });
+      changed = true;
+    }
+    if (this.nextTickAt && now >= this.nextTickAt) {
+      const left = 1 - this.world.outbreak.progress;
+      if (left > 0.0001) advanceOutbreak(this, Math.min(tickFraction(this), left));
+      this.nextTickAt = now + TICK_SECONDS * 1000;
+      changed = true;
+    }
+    if (flashpointTick(this)) changed = true;
+    // AI delegates act continuously.
+    for (const p of this.players) {
+      if (!p.isAI || now < (p.nextAiAt ?? 0)) continue;
+      p.nextAiAt = now + 4000 + this.rng.int(0, 3000);
+      if (aiAct(this, p)) changed = true;
+    }
+    if (now >= this.cycleEndsAt) { this.endCycleNow(); changed = true; }
     return changed;
   }
 
   // ------------------------------------------------------------------ actions, diplomacy and chat
-  order(player, action, target) { this.touch(); return submitOrder(this, player, action, target); }
-  cancel(player, id) { this.touch(); cancelOrder(this, player, id); }
+  order(player, action, target) { this.touch(); return startOp(this, player, action, target); }
+  cancel(player, id) { this.touch(); cancelOp(this, player, id); }
+  move(player, teamId, region) { this.touch(); return moveTeam(this, player, teamId, region); }
 
   propose(player, terms) {
     const t = proposeTreaty(this, player, terms);

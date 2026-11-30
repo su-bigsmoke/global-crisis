@@ -22,12 +22,24 @@ export function sixPlayerMatch({ seed = 11, extra = [] } = {}) {
     players[name] = p;
   }
   m.start(players.WATO);
+  m.__clock = c;
   return { m, players, clock: c };
 }
 
-/** Resolve the current round (skipping a summit if one is open). */
-export function resolve(m) {
-  if (m.phase === 'summit') m.advancePhase();
-  m.advancePhase();
-  if (m.phase === 'summit') m.advancePhase();
+/** Play the clock forward to the end of the current cycle (through a ceasefire if one opens). */
+export function resolve(m, clk) {
+  const c = clk ?? m.__clock;
+  const start = m.round;
+  if (m.phase === 'ceasefire') m.advancePhase();
+  let guard = 0;
+  while (m.phase !== 'finished' && m.round === start && guard++ < 400) {
+    c.advance(5000);
+    m.tick();
+  }
+  if (m.phase === 'ceasefire') m.advancePhase();
+}
+
+/** Advance the clock by `secs` seconds in 1-second ticks. */
+export function run(m, secs) {
+  for (let i = 0; i < secs; i++) { m.__clock.advance(1000); m.tick(); }
 }

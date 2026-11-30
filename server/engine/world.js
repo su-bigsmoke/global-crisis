@@ -29,7 +29,7 @@ export function initialInfluence(rng) {
 /** Starting network cells: each network starts in three regions. */
 const NETWORK_START = {
   FTM: ['REGION_005', 'REGION_015', 'REGION_008'],
-  PLF: ['REGION_003', 'REGION_017', 'REGION_019'],
+  PLF: ['REGION_003', 'REGION_016', 'REGION_019'],
 };
 
 export function createWorld(rng) {

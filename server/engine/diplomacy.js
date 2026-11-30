@@ -35,7 +35,7 @@ export function proposeTreaty(match, player, { to, kind, terms, duration, visibi
     proposedRound: match.round,
     startRound: null,
     endRound: null,
-    summit: match.phase === 'summit',
+    summit: match.phase === 'ceasefire',
     leaked: false,
     breachedBy: null,
   };
@@ -61,7 +61,7 @@ export function acceptOrReject(match, t, accept) {
   t.status = 'active';
   t.startRound = match.round;
   t.endRound = match.round + t.duration - 1;
-  if (t.summit || match.phase === 'summit') {
+  if (t.summit || match.phase === 'ceasefire') {
     t.summit = true;
     for (const o of t.parties) match.world.orgs[o].reputation = clamp(match.world.orgs[o].reputation + 2);
   }

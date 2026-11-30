@@ -1,4 +1,4 @@
-# GLOBAL CRISIS — rules specification (v0.3.0)
+# GLOBAL CRISIS — rules specification (v0.4.0)
 
 All numbers live in `shared/rules.js` and `server/engine/*`. All organisations and threat mechanics are fictional. The two strains are invented and described only by abstract game statistics (spread, stealth, resilience, disruption); there are no real organisms, methods or attack details.
 
@@ -38,39 +38,44 @@ Each network picks a **parody strain** in the lobby (or gets a random one nobody
 |---|---|
 | Players | 6–10 humans. With AI fill on (default), the host can start with fewer and AI delegates take empty organisations. |
 | Organisations | Four alliances (WATO, EAC, SCC, CEC) and two networks (FTM, PLF). Max two delegates per organisation. |
-| Length | 12 rounds in 4 epochs of 3 rounds. Order phase 3 minutes by default (1–5 configurable). Summits of 90 s before rounds 4, 7 and 10. About 45–60 minutes. |
-| Action points | 2 per delegate per round (1 in emergency administration; an exposed double agent loses 1 the next round). |
-| Funds | Shared by the organisation. Alliances start with 10, networks with 8. |
+| Length | Real time. 12 cycles in 4 epochs of 3 cycles. Standard speed: 150-second cycles (about 35 minutes with ceasefires); Blitz: 90-second cycles (about 20 minutes). All durations below are for Standard and scale with speed. |
+| Command points (CP) | Per delegate. Start with 2, refill 1 every 60 seconds, cap 4. Half speed in emergency administration. |
+| Funds | Shared by the organisation, paid when an operation starts. WATO starts with 14, EAC 12, SCC and CEC 10, networks 8. |
 
 **Allocation.** Delegates who picked an organisation keep it. Others fill empty organisations first (alliances, then networks), then join alliances with a single delegate. With 6 players there is one per organisation; players 7–10 become the second delegate of WATO, EAC, SCC, CEC in that order. Two-delegate organisations have a Director and an Envoy.
 
-## Round loop
+## The real-time loop (v0.4)
 
-1. **Intelligence update** — each organisation receives its private report from the previous resolution; global event (from round 4: even rounds in epoch II, every round in epochs III–IV).
-2. **Summit** (rounds 4, 7, 10 only) — negotiation only; treaties signed here give both parties +2 reputation.
-3. **Orders** — delegates submit secret orders until the timer ends or every connected human is ready. Orders can be cancelled until then. AP and funds are reserved at submission.
-4. **Resolution** (server, simultaneous) — all orders resolve together in a fixed phase order; within a phase, organisation order then order id. Results never depend on who submitted first.
-5. **World update, collapse/recovery, treaty upkeep, control, income.**
-6. **Map update and new round.** Diplomacy and chat are open throughout.
+There are no turns. The server ticks once a second and everything below runs continuously.
 
-### Resolution phases
+- **Operations.** Starting an operation pays its CP and funds at once; it then runs for its duration (10–45 s) and lands when its bar fills. Each delegate runs at most **2 operations at a time**. Cancelling within the first 5 seconds refunds everything; later cancels refund nothing. Operations in progress are visible on the map: your own, and the public operations of every alliance (assistance, stabilisation, infrastructure, quarantine, research, recovery). Network operations stay hidden.
+- **Joint operations.** An operation lands at +50% if a partner under an active joint-operation treaty acted in the same region within the last 60 seconds.
+- **Cycle end** (every 150 s): outbreak catch-up, first automatic release at the end of cycle 1, world update (cell pressure, spread to calmer neighbours, stability drift, intelligence decay), collapse and recovery, treaty upkeep, country alignment and region control, income, global event (from cycle 4). Operations still running carry over into the next cycle.
+- **Ceasefires** before cycles 4, 7 and 10: 60 seconds in which operations, teams, flashpoints, command points and the outbreak are frozen. Diplomacy is open; treaties signed during a ceasefire give both parties +2 reputation. Everything resumes with its remaining time.
+- **Pause.** The host can pause and resume at any time (Space). The match pauses itself when every human delegate is disconnected and resumes when one returns. The host can also skip to the end of a cycle (running operations land at once) or end a ceasefire early.
+- **Outbreak** advances every 5 seconds.
+- **AI delegates** act every 4–7 seconds: they move teams, answer flashpoints and start one operation when they have a command point.
 
-| Phase | Actions |
-|---|---|
-| 1 | Conceal, Counterintelligence |
-| 2 | Investigate, Infiltrate, Covert disclosure |
-| 3 | Stabilise, Develop, Outreach, Assistance, Research, Recovery |
-| 4 | Organise, Agitate, Subvert, Raise resources |
-| 5 | Internal investigation (accusation) |
-| 6 | Cells add pressure (epoch II: 1.5 per cell, III–IV: 2.5 per cell +1), pressure spreads to calmer neighbours above 70 (II) or 60 (III–IV), stability drifts with pressure, intelligence decays (5 in epoch I, 10 after) |
-| 7 | Collapse and recovery checks |
-| 8 | Treaty transfers, leaks, expiry |
-| 9 | Country alignment and region control recomputed |
-| 10 | Income; next round or end |
+### Field teams
+
+Every alliance fields an **Intelligence**, a **Medical** and a **Stabilisation** team; every network fields **two agents**. Teams travel border to border (18 s per region crossed) and work wherever they stand:
+
+| Team | Effect while standing in a region (per cycle) | On arrival |
+|---|---|---|
+| Intelligence | Your coverage +35 | Detects hidden strains with 1%+ infection there; spots network agents (their exposure +6) |
+| Medical | Infection −25% per cycle (less against Resilience) | — |
+| Stabilisation | Stability +10, pressure −6 | — |
+| Agent (network) | Pressure +3, own exposure +1.5 | Lets you organise a cell in that region even without a bordering cell; shields local cells from counterintelligence |
+
+An operation started where **your own team stands** runs 40% faster and lands 25% stronger. Alliance teams are visible to everyone. Agents are visible only to their own network, to alliances with 50+ intelligence in that region, and to anyone with a team in the same region.
+
+### Flashpoints
+
+Every 55–85 seconds a crisis opens in a region (weighted toward high pressure and low stability) with a 60-second countdown: unrest, case clusters, intelligence leaks, port strikes. The **first alliance** to answer — its matching team arriving or standing there, or the matching operation landing there — gains reputation +4, influence +6 in the region's two largest economies, and the region gains stability +8. If nobody answers, the region loses 10 stability and gains 8 pressure, and any network agent standing there earns +4 funds and +3 evolution points.
 
 ## Action catalogue
 
-| Action | Side | AP | Funds | Target | Effect |
+| Action | Side | CP | Funds | Target | Effect |
 |---|---|---|---|---|---|
 | Investigate | Alliance | 1 | 0 | Region | Coverage +25 (WATO +35). At 50+ you see cells; detected networks gain exposure. With research 3+, pressure −5. |
 | Counterintelligence | Alliance | 1 | 1 | Region | Network actions there are halved this round; removes one unconcealed cell per network. |
@@ -82,7 +87,7 @@ Each network picks a **parody strain** in the lobby (or gets a random one nobody
 | Quarantine region | Alliance | 1 | 1 | Region you control or hold 20%+ of | Spread cut 70%; half income; confidence −2/round. |
 | Lift quarantine | Alliance | 1 | 0 | Quarantined region | Reopens it. |
 | Recovery programme | Alliance | 1 | 2 | Collapsed region | Recovery +1. Free in emergency administration (as is Assistance). |
-| Internal investigation | Alliance | 1 | 0 | Teammate | Exposes a double agent (reputation +5) or, if wrong, reputation −5. |
+| Internal investigation | Alliance | 1 | 0 | Teammate | Exposes a double agent (reputation +5; they lose 2 CP) or, if wrong, reputation −5. |
 | Covert disclosure | Double agent | 1 | 0 | — | Passes your alliance's secret treaties and 3 funds to your network. 50% chance your team is warned. |
 | Seed outbreak | Network | 1 | 3 (first free) | Country in a region with your cell | Release your strain there (+3%, +1% under counterintelligence). |
 | Evolve (instant, any time) | Network | — | evolution points | Trait | +1 level. |
@@ -93,7 +98,9 @@ Each network picks a **parody strain** in the lobby (or gets a random one nobody
 | Infiltrate | Network | 1 | 1 | Alliance | Learn that alliance's secret treaties. |
 | Raise resources | Network | 1 | 0 | — | Funds +3. |
 
-**Income.** Alliances: 3 + half the economic value (2–10) of each controlled, uncollapsed region, max 20 (WATO +2; emergency administration: 3). Networks: 3 + 1 per region with 2+ cells (max +8). Networks gain +2 when a region holding their cells collapses.
+**Durations (Standard speed).** Investigate 25 s · Counterintelligence 15 s (2 CP) · Stabilise 20 s · Develop 40 s · Outreach 20 s · Assistance 30 s · Research 30 s · Quarantine/Lift 10 s · Recovery 30 s · Internal investigation 20 s · Covert disclosure 10 s · Seed 20 s · Organise 40 s · Agitate 15 s · Conceal 5 s · Subvert 45 s · Infiltrate 30 s · Raise resources 20 s. "This round" effects (counterintelligence, conceal) last until the end of the current cycle.
+
+**Income** (paid at each cycle end). Alliances: 3 + half the economic value (2–10) of each controlled, uncollapsed region, max 20 (WATO +2; emergency administration: 3). Networks: 3 + 1 per region with 2+ cells (max +8). Networks gain +2 when a region holding their cells collapses.
 
 ## Territory
 

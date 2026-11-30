@@ -1,19 +1,27 @@
 // Canvas animation layer drawn over the SVG map, in the same coordinate space (viewBox, "meet" scaling).
 // Everything here is derived from consecutive views: new infections ripple, flights arc between hubs,
-// collapses send a shockwave, cures send a green wave, and resolved orders pulse where they landed.
+// collapses send a shockwave, cures send a green wave, operations launch and land, flashpoints flare.
 import { useEffect, useRef } from 'react';
 import type { View } from '../types';
 import { COUNTRY, REGION_CENTROIDS, ROUTES, orgColor } from '../data';
+import { actionRegion } from '../live';
 import { STRAIN_COLORS, ACTIONS } from '../../../shared/rules.js';
 
 type Box = { x: number; y: number; w: number; h: number };
 type Fx =
   | { kind: 'ripple'; x: number; y: number; color: string; t0: number; dur: number; size: number }
   | { kind: 'flight'; ax: number; ay: number; bx: number; by: number; color: string; t0: number; dur: number }
-  | { kind: 'label'; x: number; y: number; text: string; color: string; t0: number; dur: number };
+  | { kind: 'label'; x: number; y: number; text: string; color: string; t0: number; dur: number }
+  | { kind: 'sparks'; x: number; y: number; color: string; t0: number; dur: number; n: number; speed: number; seed: number }
+  | { kind: 'streak'; ax: number; ay: number; bx: number; by: number; color: string; t0: number; dur: number; n: number };
 
 const COLORS = STRAIN_COLORS as Record<string, string>;
 const DEFS = ACTIONS as Record<string, { target: string }>;
+const LANDED: Record<string, string> = {
+  investigate: 'INTEL +', counterintel: 'SWEEP', stabilise: 'STABILITY +', develop: 'INFRA +', outreach: 'INFLUENCE +', aid: 'AID DELIVERED',
+  research: 'RESEARCH +', quarantine: 'QUARANTINE', lift: 'LIFTED', recover: 'RECOVERY +', leak: 'LEAKED', seed: 'RELEASED',
+  organise: 'CELL +', agitate: 'PRESSURE +', conceal: 'HIDDEN', subvert: 'SUBVERTED', infiltrate: 'INFILTRATED', recruit: 'RECRUITED',
+};
 const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export function MapFx({ view, vb, enabled }: { view: View | null; vb: Box; enabled: boolean }) {
@@ -90,12 +98,73 @@ export function MapFx({ view, vb, enabled }: { view: View | null; vb: Box; enabl
         }
       }
     }
-    // A round resolved: pulse where this organisation's orders landed.
+    // Operations: launch effects when one starts, a burst and a label when it lands.
+    const pointOf = (o: { action: string; target: string | null; region?: string | null }) => {
+      const t = DEFS[o.action]?.target;
+      if (t === 'country' && o.target) return COUNTRY[o.target]?.label ?? null;
+      const r = o.region ?? actionRegion(o.action, o.target);
+      return r ? REGION_CENTROIDS[r] : null;
+    };
+    const home = (org: string) => {
+      const own = Object.values(v.world!.regions).filter((r) => r.controller === org).sort((a, b) => b.value - a.value)[0];
+      return own ? REGION_CENTROIDS[own.id] : null;
+    };
+    const prevOps = new Map((p.ops ?? []).map((o) => [o.id, o]));
+    for (const o of v.ops ?? []) {
+      const before = prevOps.get(o.id);
+      const pt = pointOf(o);
+      if (!pt) continue;
+      const color = orgColor(o.org);
+      if (!before && !o.done) {
+        const h = home(o.org);
+        if (h && ['aid', 'recover', 'stabilise', 'develop', 'outreach', 'quarantine'].includes(o.action) && Math.hypot(h[0] - pt[0], h[1] - pt[1]) > 30) {
+          fx.current.push({ kind: 'streak', ax: h[0], ay: h[1], bx: pt[0], by: pt[1], color, t0: now, dur: 1600, n: o.action === 'aid' ? 5 : 3 });
+        } else {
+          fx.current.push({ kind: 'ripple', x: pt[0], y: pt[1], color, t0: now, dur: 1200, size: 26 });
+        }
+        if (o.action === 'seed' || o.action === 'agitate') fx.current.push({ kind: 'sparks', x: pt[0], y: pt[1], color, t0: now, dur: 1400, n: 14, speed: 30, seed: Math.random() * 1000 });
+      }
+      if (o.done && (!before || !before.done) && !o.cancelled) {
+        fx.current.push({ kind: 'ripple', x: pt[0], y: pt[1], color, t0: now, dur: 1500, size: 54 });
+        fx.current.push({ kind: 'sparks', x: pt[0], y: pt[1], color, t0: now, dur: 1300, n: 16, speed: 36, seed: Math.random() * 1000 });
+        const label = LANDED[o.action];
+        if (label && (o.org === v.you.org || o.playerId === v.you.id)) fx.current.push({ kind: 'label', x: pt[0], y: pt[1] - 10, text: label, color, t0: now, dur: 2200 });
+      }
+    }
+    // Flashpoints: alarm when one opens, a burst in the winner's colour when answered, a red pulse when missed.
+    const prevFp = new Map((p.flashpoints ?? []).map((f) => [f.id, f]));
+    for (const f of v.flashpoints ?? []) {
+      const before = prevFp.get(f.id);
+      const c = COUNTRY[f.country]?.label ?? REGION_CENTROIDS[f.region];
+      if (!before) {
+        fx.current.push({ kind: 'ripple', x: c[0], y: c[1], color: '#ffb547', t0: now, dur: 1800, size: 90 });
+        fx.current.push({ kind: 'ripple', x: c[0], y: c[1], color: '#ffb547', t0: now + 300, dur: 1800, size: 60 });
+        fx.current.push({ kind: 'label', x: c[0], y: c[1] - 26, text: 'FLASHPOINT', color: '#ffc770', t0: now, dur: 2600 });
+      } else if (before.status === 'open' && f.status === 'resolved') {
+        const col = orgColor(f.resolvedBy);
+        fx.current.push({ kind: 'ripple', x: c[0], y: c[1], color: col, t0: now, dur: 2000, size: 80 });
+        fx.current.push({ kind: 'sparks', x: c[0], y: c[1], color: col, t0: now, dur: 1600, n: 26, speed: 48, seed: Math.random() * 1000 });
+        fx.current.push({ kind: 'label', x: c[0], y: c[1] - 26, text: `${f.resolvedBy} RESPONDED`, color: col, t0: now, dur: 2600 });
+      } else if (before.status === 'open' && f.status === 'expired') {
+        fx.current.push({ kind: 'ripple', x: c[0], y: c[1], color: '#ff5a5a', t0: now, dur: 2400, size: 100 });
+        fx.current.push({ kind: 'label', x: c[0], y: c[1] - 26, text: 'UNANSWERED', color: '#ff7a7a', t0: now, dur: 2600 });
+      }
+    }
+    // Teams arriving.
+    const prevTeams = new Map((p.teams ?? []).map((t) => [t.id, t]));
+    for (const t of v.teams ?? []) {
+      const before = prevTeams.get(t.id);
+      if (before?.dest && !t.dest) {
+        const c = REGION_CENTROIDS[t.region];
+        fx.current.push({ kind: 'ripple', x: c[0], y: c[1], color: orgColor(t.org), t0: now, dur: 1400, size: 40 });
+      }
+    }
+    // A new cycle: a soft sweep from every region you hold.
     if (v.round !== p.round) {
-      for (const o of p.orders ?? []) {
-        const t = DEFS[o.action]?.target;
-        const pt = t === 'region' && o.target ? REGION_CENTROIDS[o.target] : t === 'country' && o.target ? COUNTRY[o.target]?.label : null;
-        if (pt) fx.current.push({ kind: 'ripple', x: pt[0], y: pt[1], color: orgColor(o.org), t0: now + Math.random() * 600, dur: 1800, size: 46 });
+      for (const [id, r] of Object.entries(v.world.regions)) {
+        if (r.controller !== v.you.org) continue;
+        const c = REGION_CENTROIDS[id];
+        fx.current.push({ kind: 'ripple', x: c[0], y: c[1], color: orgColor(r.controller), t0: now + Math.random() * 500, dur: 1600, size: 36 });
       }
     }
     if (fx.current.length > 300) fx.current.splice(0, fx.current.length - 300);
@@ -210,10 +279,55 @@ export function MapFx({ view, vb, enabled }: { view: View | null; vb: Box; enabl
           ctx.beginPath();
           ctx.arc(X(x), Y(y), 2.6, 0, Math.PI * 2);
           ctx.fill();
+        } else if (e.kind === 'sparks') {
+          ctx.fillStyle = e.color;
+          for (let i = 0; i < e.n; i++) {
+            const a = (i / e.n) * Math.PI * 2 + e.seed;
+            const sp = e.speed * (0.6 + 0.4 * Math.sin(e.seed + i * 7.1) ** 2);
+            const d = sp * (1 - (1 - t) ** 2);
+            ctx.globalAlpha = (1 - t) * 0.95;
+            ctx.beginPath();
+            ctx.arc(X(e.x) + Math.cos(a) * d, Y(e.y) + Math.sin(a) * d + 8 * t * t, 1.8 * (1 - t) + 0.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (e.kind === 'streak') {
+          const mx = (e.ax + e.bx) / 2;
+          const my = Math.min(e.ay, e.by) - Math.hypot(e.bx - e.ax, e.by - e.ay) * 0.3;
+          const at = (u: number) => [(1 - u) * (1 - u) * e.ax + 2 * (1 - u) * u * mx + u * u * e.bx, (1 - u) * (1 - u) * e.ay + 2 * (1 - u) * u * my + u * u * e.by];
+          ctx.strokeStyle = e.color;
+          ctx.lineWidth = 1.2;
+          ctx.globalAlpha = 0.35 * (1 - t);
+          ctx.setLineDash([2, 5]);
+          ctx.beginPath();
+          ctx.moveTo(X(e.ax), Y(e.ay));
+          ctx.quadraticCurveTo(X(mx), Y(my), X(e.bx), Y(e.by));
+          ctx.stroke();
+          ctx.setLineDash([]);
+          for (let i = 0; i < e.n; i++) {
+            const u = Math.max(0, Math.min(1, t * 1.25 - i * 0.06));
+            if (u <= 0 || u >= 1) continue;
+            const [x, y] = at(u);
+            const [x2, y2] = at(Math.max(0, u - 0.05));
+            ctx.globalAlpha = 0.9;
+            ctx.strokeStyle = e.color;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(X(x2), Y(y2));
+            ctx.lineTo(X(x), Y(y));
+            ctx.stroke();
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(X(x), Y(y), 1.9, 0, Math.PI * 2);
+            ctx.fill();
+          }
         } else if (e.kind === 'label') {
           ctx.globalAlpha = t < 0.15 ? t / 0.15 : 1 - Math.max(0, (t - 0.6) / 0.4);
           ctx.fillStyle = e.color;
-          ctx.font = '700 12px ui-sans-serif, system-ui, sans-serif';
+          ctx.font = '800 11px ui-sans-serif, system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.strokeStyle = 'rgba(6,10,18,0.85)';
+          ctx.lineWidth = 3;
+          ctx.strokeText(e.text, X(e.x), Y(e.y) - 18 * t);
           ctx.textAlign = 'center';
           ctx.fillText(e.text, X(e.x), Y(e.y) - 18 * t);
         }

@@ -1,5 +1,5 @@
 export type OrgId = 'WATO' | 'EAC' | 'SCC' | 'CEC' | 'FTM' | 'PLF';
-export type Phase = 'lobby' | 'summit' | 'orders' | 'finished';
+export type Phase = 'lobby' | 'live' | 'ceasefire' | 'finished';
 
 export interface PlayerPublic {
   id: string; name: string; org: OrgId | null; role: string | null; isAI: boolean;
@@ -11,6 +11,7 @@ export interface Objective { kind: string; text: string; region?: string; countr
 export interface You {
   id: string; name: string; org: OrgId | null; preferred: OrgId | null; role: string | null; ap: number; apUsed: number;
   ready: boolean; exposed: boolean; objective: Objective | null; doubleAgent: { network: OrgId } | null;
+  cp: number; cpMax: number; cpSeconds: number; cpRate: number; running: number;
 }
 
 export interface RegionView {
@@ -35,7 +36,19 @@ export interface Treaty {
   breachedBy: OrgId | null; known?: boolean;
 }
 
-export interface Order { id: string; round: number; playerId: string; org: OrgId; action: string; target: string | null; ap: number; funds: number }
+export interface Order {
+  id: string; playerId: string; org: OrgId; action: string; target: string | null; region?: string | null;
+  startAt: number; endAt: number; done: boolean; cancelled?: boolean; ap: number; funds: number;
+}
+export interface Team {
+  id: string; org: OrgId; kind: string; label: string; icon: string; region: string; dest: string | null;
+  path: string[] | null; departAt: number | null; arriveAt: number | null; mine: boolean;
+}
+export interface Flashpoint {
+  id: string; kind: string; region: string; country: string; title: string; text: string; team: string; action: string;
+  createdAt: number; expiresAt: number; status: 'open' | 'resolved' | 'expired'; resolvedBy: OrgId | null; resolvedAt?: number;
+}
+export interface Suggestion { action: string; target: string | null; why: string; label: string; ap: number; team?: string; eta?: number }
 export interface GameEvent { round: number; text: string; to: OrgId[] | null; kind: string; at: number }
 export interface Message { id: string; channel: string; from: string; name: string; org: OrgId | null; text: string; round: number; at: number }
 
@@ -49,7 +62,8 @@ export interface Outcome {
 export interface View {
   code: string; phase: Phase; round: number; epoch: number; epochName?: string; deadline: number | null;
   paused: boolean; serverNow: number;
-  settings: { orderSeconds: number; aiFill: boolean; hasPassword: boolean };
+  settings: { orderSeconds: number; aiFill: boolean; hasPassword: boolean; speed?: 'normal' | 'fast' };
+  clock?: { cycleEndsAt: number | null; ceasefireEndsAt: number | null; cycleSeconds: number | null; pausedBy: string | null; pausedAt: number | null; frozenAt: number | null };
   hostId: string; players: PlayerPublic[]; you: You; messages: Message[];
   world?: {
     regions: Record<string, RegionView>;
@@ -62,13 +76,16 @@ export interface View {
     outbreak: OutbreakView;
   };
   orders?: Order[];
+  ops?: Order[];
+  teams?: Team[];
+  flashpoints?: Flashpoint[];
   treaties?: Treaty[];
   events?: GameEvent[];
   reports?: { round: number; text: string }[];
   outcome?: Outcome | null;
   strainChoice?: Partial<Record<OrgId, string>>;
   standing?: { score: number; parts: Record<string, number>; rank: number; of: number } | null;
-  suggestions?: { action: string; target: string | null; why: string; label: string; ap: number }[];
+  suggestions?: Suggestion[];
 }
 
 export interface WorldGeo {
