@@ -1,0 +1,112 @@
+// Order submission: validation, cost calculation, reservation and cancellation.
+import { ACTIONS, ALLIANCES, NETWORKS, MAX_CELLS } from '../../shared/rules.js';
+import { COUNTRY, REGION, isAdjacent } from '../data.js';
+
+export const orgKind = (org) => (NETWORKS.includes(org) ? 'network' : 'alliance');
+
+/** Funds cost after organisation bonuses and epoch/emergency modifiers. */
+export function fundsCost(match, org, action) {
+  const def = ACTIONS[action];
+  let cost = def.funds;
+  if (action === 'develop' && org === 'EAC') cost -= 1;
+  if (action === 'organise' && match.epoch === 1) cost = 0;
+  if ((action === 'aid' || action === 'recover') && match.world.orgs[org].emergency) cost = 0;
+  if (match.modifiers?.aidDiscount && action === 'aid') cost -= 1;
+  return Math.max(0, cost);
+}
+
+export const reservedFunds = (match, org) =>
+  match.orders.filter((o) => o.org === org && o.round === match.round).reduce((s, o) => s + o.funds, 0);
+
+export const apUsed = (match, playerId) =>
+  match.orders.filter((o) => o.playerId === playerId && o.round === match.round).reduce((s, o) => s + o.ap, 0);
+
+/** Region a target refers to (region id directly, or the region of a country). */
+export function targetRegion(action, target) {
+  const kind = ACTIONS[action]?.target;
+  if (kind === 'region') return REGION[target] ? target : null;
+  if (kind === 'country') return COUNTRY[target]?.region ?? null;
+  return null;
+}
+
+/** Validate an order. Returns an error message or null. */
+export function validateOrder(match, player, action, target) {
+  const def = ACTIONS[action];
+  if (!def) return 'Unknown action.';
+  if (match.phase !== 'orders') return 'Orders can only be submitted during the orders phase.';
+  if (!player?.org) return 'Join an organisation first.';
+  const kind = orgKind(player.org);
+  if (def.side !== kind) return `${def.label} is not available to ${kind === 'network' ? 'networks' : 'alliances'}.`;
+  if (def.doubleAgentOnly && !player.secret?.doubleAgent) return 'This action is not available to you.';
+  if (def.doubleAgentOnly && player.exposed) return 'You have been exposed; your covert channel is closed.';
+  if (apUsed(match, player.id) + def.ap > player.ap) return 'Not enough action points this round.';
+  const org = match.world.orgs[player.org];
+  const cost = fundsCost(match, player.org, action);
+  if (reservedFunds(match, player.org) + cost > org.funds) return `Not enough funds (${cost} needed).`;
+
+  const w = match.world;
+  switch (def.target) {
+    case 'region': {
+      const r = w.regions[target];
+      if (!r) return 'Choose a strategic region.';
+      if (action === 'develop' && r.collapsed) return 'Infrastructure cannot be developed in a collapsed region.';
+      if (action === 'recover' && !r.collapsed) return 'Recovery programmes only apply to collapsed regions.';
+      if (action === 'organise') {
+        if (r.cells[player.org] >= MAX_CELLS) return 'This region already holds the maximum number of cells.';
+        const present = Object.values(w.regions).filter((x) => x.cells[player.org] > 0);
+        const ok = r.cells[player.org] > 0 || present.length === 0 || present.some((x) => isAdjacent(x.id, target));
+        if (!ok) return 'Cells can only expand into regions bordering your existing presence.';
+      }
+      if (action === 'agitate' && r.cells[player.org] < 1) return 'You need at least one cell in the region.';
+      break;
+    }
+    case 'country': {
+      const c = COUNTRY[target];
+      if (!c?.playable) return 'Choose a sovereign country. Disputed and dependent territories are neutral.';
+      if (action === 'outreach' && w.regions[c.region].collapsed) return 'Outreach is impossible while the region is collapsed.';
+      if (action === 'subvert' && w.regions[c.region].cells[player.org] < 2) return 'Subversion needs two cells in the country\'s region.';
+      break;
+    }
+    case 'org':
+      if (!ALLIANCES.includes(target)) return 'Choose an alliance.';
+      break;
+    case 'player': {
+      const t = match.players.find((p) => p.id === target);
+      if (!t || t.org !== player.org || t.id === player.id) return 'Choose another member of your own organisation.';
+      if (t.exposed) return 'That member has already been exposed.';
+      break;
+    }
+    default:
+      break;
+  }
+  return null;
+}
+
+let seq = 0;
+export function submitOrder(match, player, action, target) {
+  const err = validateOrder(match, player, action, target ?? null);
+  if (err) throw new Error(err);
+  const def = ACTIONS[action];
+  const order = {
+    id: `o${Date.now().toString(36)}${(seq++).toString(36)}`,
+    round: match.round,
+    playerId: player.id,
+    org: player.org,
+    action,
+    target: target ?? null,
+    ap: def.ap,
+    funds: fundsCost(match, player.org, action),
+    phase: def.phase,
+  };
+  match.orders.push(order);
+  player.ready = false;
+  return order;
+}
+
+export function cancelOrder(match, player, orderId) {
+  const i = match.orders.findIndex((o) => o.id === orderId && o.playerId === player.id && o.round === match.round);
+  if (i < 0) throw new Error('Order not found.');
+  if (match.phase !== 'orders') throw new Error('Orders are locked.');
+  match.orders.splice(i, 1);
+  player.ready = false;
+}
