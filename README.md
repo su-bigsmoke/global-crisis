@@ -9,7 +9,7 @@ All organisations, factions and threat mechanics are fictional and abstract.
 
 ## What is in this version
 
-New in 0.3: player-driven outbreak (each network picks a parody strain of a historical outbreak — The Bleak Death, Strasbourg Disco Fever, The Great British Sweat and five more — then seeds and evolves it; per-country spread across land borders, regions, trade routes and air hubs; detection, quarantine and a per-strain cure race with research credit), a world that advances every 5 seconds between turns, and an animated map (outbreak layer, hotspot pulses, infection ripples, flight arcs, trade-route traffic, collapse shockwaves, cure waves, action pulses, round banner, news ticker).
+New in 0.3: player-driven outbreak (each network picks a parody strain of a historical outbreak — The Bleak Death, Strasbourg Disco Fever, CORVID-19, Ebolero, HIVeto and six more — then seeds and evolves it; per-country spread across land borders, regions, trade routes and air hubs; detection, quarantine and a per-strain cure race with research credit), a world that advances every 5 seconds between turns, and an animated map (outbreak layer, hotspot pulses, infection ripples, flight arcs, trade-route traffic, collapse shockwaves, cure waves, action pulses, round banner, news ticker).
 
 - Real world map: all Natural Earth 1:50m countries in the Equal Earth projection, bundled locally (no map service, no API key). Pan, wheel/pinch zoom, country and region selection.
 - 193 UN member states as playable countries with ISO codes; observer, partially recognised, disputed and dependent territories shown and classified, neutral.

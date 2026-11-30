@@ -74,6 +74,8 @@ test('cure research needs detection, then completes and credits the researchers'
 
 test('investigation detects a hidden strain', () => {
   const { m, players } = sixPlayerMatch();
+  m.world.outbreak.strains.PLF.traits.stealth = 4; // keep it from being detected by spread first
+  m.world.outbreak.strains.PLF.perk = {};
   seed(m, 'PLF', 'IN', 5);
   m.world.regions.REGION_019.intel.EAC = 40;
   m.order(players.EAC, 'investigate', 'REGION_019');
@@ -157,4 +159,24 @@ test('networks choose parody strains in the lobby; quirks apply at launch', asyn
   assert.equal(s.PLF.name, 'Strasbourg Disco Fever');
   assert.equal(s.PLF.traits.disruption, 1);
   assert.throws(() => m.chooseStrain(a, 'smallfox'), /fixed/);
+});
+
+test('modern parody quirks: CORVID-19 leaks through quarantine, HIVeto hides longer', async () => {
+  const { assignStrain } = await import('../server/engine/outbreak.js');
+  const leak = (kind) => {
+    const { m } = sixPlayerMatch({ seed: 4 });
+    assignStrain(m.world, 'PLF', kind);
+    m.world.outbreak.strains.PLF.traits.stealth = 4;
+    seed(m, 'PLF', 'BR', 10);
+    m.world.outbreak.quarantine.REGION_004 = 'SCC';
+    for (let i = 0; i < 3; i++) resolve(m);
+    return m.world.outbreak.infection.BR.PLF;
+  };
+  assert.ok(leak('corvid-19') > leak('smallfox') * 0.9, 'quarantine holds CORVID-19 back less');
+  const { m } = sixPlayerMatch({ seed: 6 });
+  assignStrain(m.world, 'FTM', 'hiveto');
+  m.world.outbreak.strains.FTM.traits.stealth = 0;
+  for (const c of ['NG', 'GH', 'BJ', 'TG', 'CI', 'SN']) seed(m, 'FTM', c, 2);
+  advance(m, 0.01);
+  assert.equal(m.world.outbreak.strains.FTM.detectedRound, null, 'six countries are not enough for HIVeto');
 });

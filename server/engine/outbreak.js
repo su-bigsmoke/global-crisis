@@ -82,7 +82,8 @@ export const worldInfection = (ob) => Math.min(100, NETWORKS.reduce((s, n) => s 
 export const regionsWithStrain = (ob, strain, min = INFECTED) =>
   REGION_IDS.filter((id) => REGION[id].members.some((m) => ob.infection[m][strain] >= min));
 
-const qf = (ob, regionId) => (ob.quarantine[regionId] ? 0.3 : 1);
+/** Quarantine factor; `leak` (0..1) is how much of the blocked spread still gets through for this strain. */
+const qf = (ob, regionId, leak = 0) => (ob.quarantine[regionId] ? 0.3 + 0.7 * leak : 1);
 
 // ------------------------------------------------------------------ actions
 function infect(match, country, strain, amount) {
@@ -198,13 +199,15 @@ export function advance(match, fraction) {
     const spread = 1 + 0.3 * t.spread;
     // Growth inside each country (logistic, shared capacity with the rival strain).
     const pk = s.perk || {};
+    const L = pk.quarantineLeak || 0;
+    const dmg = pk.damageMult || 1;
     const r = (0.6 + 0.15 * t.spread) * (pk.growthMult || 1);
     for (const c of PLAYABLE) {
       const v = snap[c.id][n];
       if (v <= 0) continue;
       const total = NETWORKS.reduce((x, k) => x + snap[c.id][k], 0);
       const infra = w.regions[c.region].infra;
-      const g = r * v * Math.max(0, 1 - total / 100) * qf(ob, c.region) * (1 - infra / 400);
+      const g = r * v * Math.max(0, 1 - total / 100) * qf(ob, c.region, L) * (1 - infra / 400);
       ob.infection[c.id][n] = Math.min(100, ob.infection[c.id][n] + g * f);
     }
     // Land borders.
@@ -213,7 +216,7 @@ export function advance(match, fraction) {
       if (v < 0.5) continue;
       for (const nb of COUNTRY[c.id].neighbors) {
         if (!PLAYABLE_SET.has(nb)) continue;
-        infect(match, nb, n, 8 * (pk.borderMult || 1) * (v / 100) * spread * qf(ob, c.region) * qf(ob, COUNTRY[nb].region) * f);
+        infect(match, nb, n, 8 * (pk.borderMult || 1) * (v / 100) * spread * qf(ob, c.region, L) * qf(ob, COUNTRY[nb].region, L) * f);
       }
     }
     // Within a region (coasts and islands) and along trade routes.
@@ -221,14 +224,14 @@ export function advance(match, fraction) {
       REGION[id].members.reduce((x, m) => x + snap[m][n] * POP[m], 0) / REGION_POP[id]]));
     for (const id of REGION_IDS) {
       if (avg[id] <= 0) continue;
-      for (const m of REGION[id].members) infect(match, m, n, 2 * (avg[id] / 100) * spread * qf(ob, id) * f);
+      for (const m of REGION[id].members) infect(match, m, n, 2 * (avg[id] / 100) * spread * qf(ob, id, L) * f);
     }
     for (const route of ROUTES) {
       for (const a of route.regions) {
         if (avg[a] < 3) continue;
         for (const b of route.regions) {
           if (a === b) continue;
-          infect(match, LARGEST[b], n, 3 * (pk.routeMult || 1) * (avg[a] / 100) * spread * qf(ob, a) * qf(ob, b) * f);
+          infect(match, LARGEST[b], n, 3 * (pk.routeMult || 1) * (avg[a] / 100) * spread * qf(ob, a, L) * qf(ob, b, L) * f);
         }
       }
     }
@@ -236,10 +239,10 @@ export function advance(match, fraction) {
     for (const h of HUBS) {
       const v = snap[h][n];
       if (v < 3) continue;
-      const p = 0.6 * (pk.airMult || 1) * (v / 100) * spread * qf(ob, COUNTRY[h].region) * f;
+      const p = 0.6 * (pk.airMult || 1) * (v / 100) * spread * qf(ob, COUNTRY[h].region, L) * f;
       if (match.rng.chance(p)) {
         const target = match.rng.pick(HUBS.filter((x) => x !== h));
-        infect(match, target, n, 0.8 * qf(ob, COUNTRY[target].region));
+        infect(match, target, n, 0.8 * qf(ob, COUNTRY[target].region, L));
         match.world.outbreak.flights = (match.world.outbreak.flights || []).concat([{ strain: n, from: h, to: target, at: match.now ? match.now() : Date.now() }]).slice(-20);
       }
     }
@@ -248,8 +251,8 @@ export function advance(match, fraction) {
       const i = regionInfection(ob, id, n);
       if (i <= 0) continue;
       const r2 = w.regions[id];
-      r2.stability = clamp(r2.stability - i * (0.10 + 0.05 * t.disruption) * f);
-      r2.pressure = clamp(r2.pressure + i * (0.12 + 0.05 * t.disruption) * f);
+      r2.stability = clamp(r2.stability - i * (0.10 + 0.05 * t.disruption) * dmg * f);
+      r2.pressure = clamp(r2.pressure + i * (0.12 + 0.05 * t.disruption) * dmg * f);
     }
     // Evolution points.
     const infected = countriesInfected(ob, n);
@@ -258,7 +261,7 @@ export function advance(match, fraction) {
     s.peakCountries = Math.max(s.peakCountries, infected);
     s.peakShare = Math.max(s.peakShare, strainShare(ob, n));
     // Detection by spread.
-    if (!s.detectedRound && infected >= 5 + 4 * t.stealth) detect(match, n, null);
+    if (!s.detectedRound && infected >= (5 + 4 * t.stealth) * (pk.detectMult || 1)) detect(match, n, null);
   }
   // Keep each country's total within 100.
   for (const c of PLAYABLE) {

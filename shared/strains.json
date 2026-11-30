@@ -1,46 +1,134 @@
 {
   "version": 1,
-  "notes": "Parody strains inspired by historical outbreaks. Fictional and abstract: each is described only by game statistics and one small quirk. Modern pandemics are deliberately excluded.",
+  "notes": "Parody strains inspired by historical and modern outbreaks. Satire aimed at how the world responded, not at the people affected. Fictional and abstract: each is described only by game statistics and one quirk.",
   "strains": [
     {
-      "id": "bleak-death", "name": "The Bleak Death", "parodyOf": "the Black Death", "era": "1347",
+      "id": "bleak-death",
+      "name": "The Bleak Death",
+      "parodyOf": "the Black Death",
+      "era": "1347",
       "blurb": "Travels by caravan and very questionable shipping. Fond of ports, rats and the general mood of the fourteenth century.",
-      "quirk": "Spreads 50% faster along trade routes.", "perk": { "routeMult": 1.5 }
+      "quirk": "Spreads 50% faster along trade routes.",
+      "perk": {
+        "routeMult": 1.5
+      }
     },
     {
-      "id": "russian-flew", "name": "The Russian Flew", "parodyOf": "the 'Russian' flu", "era": "1889",
+      "id": "russian-flew",
+      "name": "The Russian Flew",
+      "parodyOf": "the 'Russian' flu",
+      "era": "1889",
       "blurb": "History's first pandemic to ride the railways. This one has upgraded to business class.",
-      "quirk": "Twice as likely to hop between air hubs.", "perk": { "airMult": 2 }
+      "quirk": "Twice as likely to hop between air hubs.",
+      "perk": {
+        "airMult": 2
+      }
     },
     {
-      "id": "great-sweat", "name": "The Great British Sweat", "parodyOf": "the English sweating sickness", "era": "1485",
+      "id": "great-sweat",
+      "name": "The Great British Sweat",
+      "parodyOf": "the English sweating sickness",
+      "era": "1485",
       "blurb": "Turns up every few summers, ruins the season, then vanishes without explanation. Nobody has ever found it.",
-      "quirk": "Starts with Stealth 1.", "perk": { "traits": { "stealth": 1 } }
+      "quirk": "Starts with Stealth 1.",
+      "perk": {
+        "traits": {
+          "stealth": 1
+        }
+      }
     },
     {
-      "id": "disco-fever", "name": "Strasbourg Disco Fever", "parodyOf": "the Strasbourg dancing plague", "era": "1518",
+      "id": "disco-fever",
+      "name": "Strasbourg Disco Fever",
+      "parodyOf": "the Strasbourg dancing plague",
+      "era": "1518",
       "blurb": "Victims simply cannot stop dancing. Offices empty, ministries waltz, productivity collapses to a four-on-the-floor beat.",
-      "quirk": "Starts with Disruption 1.", "perk": { "traits": { "disruption": 1 } }
+      "quirk": "Starts with Disruption 1.",
+      "perk": {
+        "traits": {
+          "disruption": 1
+        }
+      }
     },
     {
-      "id": "justinians-pledge", "name": "Justinian's Pledge", "parodyOf": "the Plague of Justinian", "era": "541",
+      "id": "justinians-pledge",
+      "name": "Justinian's Pledge",
+      "parodyOf": "the Plague of Justinian",
+      "era": "541",
       "blurb": "An imperial affliction with the patience of a Byzantine tax office. Files every appeal in triplicate and outlasts them all.",
-      "quirk": "Starts with Resilience 1.", "perk": { "traits": { "resilience": 1 } }
+      "quirk": "Starts with Resilience 1.",
+      "perk": {
+        "traits": {
+          "resilience": 1
+        }
+      }
     },
     {
-      "id": "cholerical", "name": "Cholerical", "parodyOf": "the cholera pandemics", "era": "1817",
+      "id": "cholerical",
+      "name": "Cholerical",
+      "parodyOf": "the cholera pandemics",
+      "era": "1817",
       "blurb": "Follows rivers, wells and frayed tempers downstream. Everyone it touches becomes deeply irritable about plumbing.",
-      "quirk": "Crosses land borders 40% faster.", "perk": { "borderMult": 1.4 }
+      "quirk": "Crosses land borders 40% faster.",
+      "perk": {
+        "borderMult": 1.4
+      }
     },
     {
-      "id": "smallfox", "name": "Smallfox", "parodyOf": "smallpox", "era": "1520",
+      "id": "smallfox",
+      "name": "Smallfox",
+      "parodyOf": "smallpox",
+      "era": "1520",
       "blurb": "Small, sly and remarkably determined. History says it was beaten once; Smallfox has not read that chapter.",
-      "quirk": "Grows 15% faster inside countries.", "perk": { "growthMult": 1.15 }
+      "quirk": "Grows 15% faster inside countries.",
+      "perk": {
+        "growthMult": 1.15
+      }
     },
     {
-      "id": "antonine-plaque", "name": "The Antonine Plaque", "parodyOf": "the Antonine Plague", "era": "165",
+      "id": "antonine-plaque",
+      "name": "The Antonine Plaque",
+      "parodyOf": "the Antonine Plague",
+      "era": "165",
       "blurb": "Marched home with a Roman legion and never left. Now polishes its reputation with everyone else's economy.",
-      "quirk": "Earns 25% more evolution points.", "perk": { "epMult": 1.25 }
+      "quirk": "Earns 25% more evolution points.",
+      "perk": {
+        "epMult": 1.25
+      }
+    },
+    {
+      "id": "corvid-19",
+      "name": "CORVID-19",
+      "parodyOf": "COVID-19",
+      "era": "2019",
+      "blurb": "Spread by crows, group chats and anyone wearing their mask under the nose. Side effects include sourdough starters, home-office despair and fistfights in the toilet-paper aisle.",
+      "quirk": "Quarantines are 30% less effective against it: nobody follows the rules.",
+      "perk": {
+        "quarantineLeak": 0.3
+      }
+    },
+    {
+      "id": "ebolero",
+      "name": "Ebolero",
+      "parodyOf": "Ebola",
+      "era": "1976",
+      "blurb": "Builds slowly and relentlessly, like Ravel's Bolero. The cable-news panel about it spreads three times faster than the strain itself.",
+      "quirk": "Grows 20% slower, but panic makes its damage to stability and crisis pressure 50% worse.",
+      "perk": {
+        "growthMult": 0.8,
+        "damageMult": 1.5
+      }
+    },
+    {
+      "id": "hiveto",
+      "name": "HIVeto",
+      "parodyOf": "HIV/AIDS",
+      "era": "1981",
+      "blurb": "The strain officials vetoed for a decade. Thrives on press conferences that say nothing and budgets that never arrive.",
+      "quirk": "Needs twice as many infected countries before anyone admits it exists.",
+      "perk": {
+        "detectMult": 2
+      }
     }
   ]
 }

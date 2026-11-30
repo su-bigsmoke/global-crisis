@@ -6,7 +6,7 @@ All numbers live in `shared/rules.js` and `server/engine/*`. All organisations a
 
 The networks are the "Plague Inc" players. Each runs one rival strain; the alliances race to detect, contain and cure them.
 
-Each network picks a **parody strain** in the lobby (or gets a random one nobody else has). They are jokes on famous historical outbreaks, described only by game statistics plus one small quirk. Modern pandemics are deliberately excluded.
+Each network picks a **parody strain** in the lobby (or gets a random one nobody else has). They are satirical takes on famous outbreaks, historical and modern, aimed at how the world responded rather than at the people affected. Each is described only by game statistics plus one quirk.
 
 | Strain | Parody of | Quirk |
 |---|---|---|
@@ -18,6 +18,9 @@ Each network picks a **parody strain** in the lobby (or gets a random one nobody
 | Cholerical | the cholera pandemics (1817) | Crosses land borders 40% faster. |
 | Smallfox | smallpox (1520) | Grows 15% faster inside countries. |
 | The Antonine Plaque | the Antonine Plague (165) | Earns 25% more evolution points. |
+| CORVID-19 | COVID-19 (2019) | Quarantines are 30% less effective against it: nobody follows the rules. |
+| Ebolero | Ebola (1976) | Grows 20% slower, but panic makes its damage to stability and crisis pressure 50% worse. |
+| HIVeto | HIV/AIDS (1981) | Needs twice as many infected countries before anyone admits it exists. |
 
 - **Release.** A network seeds its strain with *Seed outbreak* in a country of a region where it holds a cell (first seeding free, then 3 funds). Unseeded strains are released automatically after round 1 in the network's strongest region.
 - **Continuous spread.** The world advances every 5 seconds between turns; each round totals exactly one step of the model (resolution applies whatever the ticks have not). Per round: growth inside a country is logistic at 0.6 + 0.15 × Transmission (shared capacity with the rival strain, slowed by infrastructure); land borders pass 8 × infection% × (1 + 0.3 × Transmission); every country in a region receives 2 × the region's average; trade routes carry 3 × a region's average (more for The Bleak Death) to the largest country of the next region; the 25 largest economies are air hubs with a random chance of flights to other hubs. A country counts as infected at 0.5%.
