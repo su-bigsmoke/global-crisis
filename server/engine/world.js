@@ -1,6 +1,7 @@
 // World state creation and derived political control.
 import { ALLIANCES, NETWORKS, ORG_IDS } from '../../shared/rules.js';
 import { PLAYABLE, REGIONS, REGION_COUNTRIES, REGION_WEIGHT, REGION_VALUE, MEMBERSHIP } from '../data.js';
+import { createOutbreak } from './outbreak.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 export { clamp };
@@ -73,7 +74,7 @@ export function createWorld(rng) {
     alignment: {},
     regions,
     orgs,
-    countermeasure: false,
+    outbreak: createOutbreak(),
     globalEvents: [],
   };
   recomputeControl(world);

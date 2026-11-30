@@ -3,8 +3,9 @@
 import { randomUUID, randomBytes } from 'node:crypto';
 import {
   ALLIANCES, NETWORKS, ORG_IDS, MAX_PLAYERS, MIN_PLAYERS, MAX_PER_ORG, AP_PER_PLAYER,
-  ORDER_SECONDS_DEFAULT, ORDER_SECONDS_MIN, ORDER_SECONDS_MAX, SUMMIT_SECONDS, epochOf, EPOCHS,
+  ORDER_SECONDS_DEFAULT, ORDER_SECONDS_MIN, ORDER_SECONDS_MAX, SUMMIT_SECONDS, epochOf, EPOCHS, TICK_SECONDS,
 } from '../shared/rules.js';
+import { advance as advanceOutbreak, tickFraction, roundSeconds, evolve } from './engine/outbreak.js';
 import { makeRng } from './engine/rng.js';
 import { createWorld } from './engine/world.js';
 import { dealObjectives } from './engine/objectives.js';
@@ -162,15 +163,19 @@ export class Match {
   }
 
   // ------------------------------------------------------------------ phases and timers
-  enterOrders() {
+  enterOrders(fromSummit = false) {
     this.phase = 'orders';
     this.deadline = this.now() + this.settings.orderSeconds * 1000;
+    if (!fromSummit) this.roundSeconds = roundSeconds(this, false);
+    this.nextTickAt = this.now() + TICK_SECONDS * 1000;
     for (const p of this.players.filter((x) => x.isAI)) aiOrders(this, p);
   }
 
   enterSummit() {
     this.phase = 'summit';
     this.deadline = this.now() + SUMMIT_SECONDS * 1000;
+    this.roundSeconds = roundSeconds(this, true);
+    this.nextTickAt = this.now() + TICK_SECONDS * 1000;
     addEvent(this, `Diplomatic summit: ${SUMMIT_SECONDS} seconds for negotiation before orders open. Treaties signed now gain +2 reputation.`, null, 'epoch');
   }
 
@@ -188,7 +193,7 @@ export class Match {
   }
 
   advancePhase() {
-    if (this.phase === 'summit') { this.enterOrders(); this.touch(); return; }
+    if (this.phase === 'summit') { this.enterOrders(true); this.touch(); return; }
     if (this.phase === 'orders') this.resolve();
   }
 
@@ -202,6 +207,7 @@ export class Match {
     if (!this.paused) return;
     this.paused = false;
     this.deadline = this.now() + (this.remaining || 30_000);
+    this.nextTickAt = this.now() + TICK_SECONDS * 1000;
   }
 
   setReady(player, ready) {
@@ -243,6 +249,13 @@ export class Match {
       const anyone = humans.some((p) => p.connected);
       if (!anyone && !this.paused) { this.pauseTimer(); changed = true; }
       if (anyone && this.paused) { this.resumeTimer(); changed = true; }
+      // The outbreak advances continuously between turns.
+      if (!this.paused && this.world && this.nextTickAt && now >= this.nextTickAt) {
+        const left = 1 - this.world.outbreak.progress;
+        if (left > 0.0001) advanceOutbreak(this, Math.min(tickFraction(this), left));
+        this.nextTickAt = now + TICK_SECONDS * 1000;
+        changed = true;
+      }
       if (!this.paused && this.deadline && now >= this.deadline) {
         this.advancePhase();
         changed = true;
@@ -261,6 +274,8 @@ export class Match {
     this.touch();
     return t;
   }
+
+  evolve(player, trait) { this.touch(); return evolve(this, player, trait); }
 
   respond(player, id, accept) { this.touch(); return respondTreaty(this, player, id, accept); }
   denounce(player, id) { this.touch(); denounceTreaty(this, player, id); }

@@ -3,11 +3,13 @@ import { ALLIANCES, NETWORKS } from '../../shared/rules.js';
 import { REGION, REGION_COUNTRIES, isAdjacent } from '../data.js';
 import { validateOrder, submitOrder, apUsed } from './orders.js';
 import { acceptOrReject, activeTreaties, partnerOf } from './diplomacy.js';
+import { evolve, totalRegionInfection, strainShare } from './outbreak.js';
+import { TRAIT_COST, TRAIT_MAX } from '../../shared/rules.js';
 
 function tryOrders(match, player, candidates) {
   for (const [action, target] of candidates) {
     if (apUsed(match, player.id) >= player.ap) return;
-    if (target == null && !['research', 'recruit'].includes(action)) continue;
+    if (target == null && !['recruit'].includes(action)) continue;
     if (!validateOrder(match, player, action, target)) submitOrder(match, player, action, target);
   }
 }
@@ -24,8 +26,16 @@ export function aiOrders(match, player) {
     const collapsed = mine.find((r) => r.collapsed);
     const cands = [];
     if (collapsed) cands.push(['aid', collapsed.id], ['recover', collapsed.id]);
+    const ob = w.outbreak;
+    const sick = mine.filter((r) => r.controller === org && totalRegionInfection(ob, r.id) >= 15 && !ob.quarantine[r.id])
+      .sort((a, b) => totalRegionInfection(ob, b.id) - totalRegionInfection(ob, a.id))[0];
+    if (sick) cands.push(['quarantine', sick.id]);
+    const healed = mine.find((r) => ob.quarantine[r.id] === org && totalRegionInfection(ob, r.id) < 3);
+    if (healed) cands.push(['lift', healed.id]);
+    const target = Object.values(ob.strains).filter((s) => s.detectedRound && !s.cured)
+      .sort((a, b) => strainShare(ob, b.network) - strainShare(ob, a.network))[0];
+    if (target && (strainShare(ob, target.network) >= 0.3 || rng.chance(0.7))) cands.unshift(['research', target.network]);
     if (atRisk[0] && (atRisk[0].pressure >= 45 || atRisk[0].stability <= 45)) cands.push(['stabilise', atRisk[0].id]);
-    if (rng.chance(0.3)) cands.push(['research', null]);
     // Outreach in a swing country where the alliance is close to taking or holding a region.
     const swing = regions
       .filter((r) => !r.collapsed && (r.contested || r.controller === org || (r.controlShare?.[org] ?? 0) >= 18))
@@ -47,6 +57,12 @@ export function aiOrders(match, player) {
     const naps = new Set(activeTreaties(match, net, 'non-aggression').map((t) => partnerOf(t, net)));
     const held = regions.filter((r) => r.cells[net] > 0);
     const cands = [];
+    const strain = w.outbreak.strains[net];
+    if (!strain.seeded) {
+      const home = held.slice().sort((a, b) => b.cells[net] - a.cells[net])[0];
+      const country = home && REGION_COUNTRIES[home.id].slice().sort((a, b) => b.population - a.population)[0];
+      if (country) cands.push(['seed', country.id]);
+    }
     if (org.funds < 2) cands.push(['recruit', null]);
     const strongest = held.slice().sort((a, b) => b.cells[net] - a.cells[net])[0];
     if (org.exposure >= 60 && strongest) cands.push(['conceal', strongest.id]);
@@ -61,8 +77,21 @@ export function aiOrders(match, player) {
     if (targets[1]) cands.push(['agitate', targets[1].id]);
     cands.push(['recruit', null]);
     tryOrders(match, player, cands);
+    aiEvolve(match, player);
   }
   player.ready = true;
+}
+
+/** Spend evolution points: transmission first, stealth while undetected, then disruption and resilience. */
+export function aiEvolve(match, player) {
+  const s = match.world.outbreak.strains[player.org];
+  if (!s || s.eradicated) return;
+  const order = s.detectedRound ? ['spread', 'disruption', 'resilience', 'spread'] : ['spread', 'stealth', 'spread', 'disruption'];
+  for (let guard = 0; guard < 6; guard++) {
+    const trait = order.find((t) => s.traits[t] < TRAIT_MAX && s.ep >= TRAIT_COST[s.traits[t]]);
+    if (!trait) return;
+    evolve(match, player, trait);
+  }
 }
 
 /** AI answers proposals addressed to organisations with no human players. */

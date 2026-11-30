@@ -3,7 +3,7 @@
 // 5 internal investigations, 6 world update, 7 collapse and recovery, 8 treaty upkeep,
 // 9 control, 10 income and round advance.
 import {
-  ALLIANCES, NETWORKS, ORG_IDS, ROUNDS, ACTIONS, COLLAPSE, RECOVERY, COUNTERMEASURE_RESEARCH,
+  ALLIANCES, NETWORKS, ORG_IDS, ROUNDS, ACTIONS, COLLAPSE, RECOVERY, INFECTED,
   MAX_CELLS, SUMMIT_ROUNDS, AP_PER_PLAYER, AP_EMERGENCY, epochOf, EPOCHS, GLOBAL,
 } from '../../shared/rules.js';
 import { COUNTRY, REGION, REGION_IDS, ROUTE_REGIONS } from '../data.js';
@@ -12,6 +12,7 @@ import { targetRegion } from './orders.js';
 import { addEvent, report, GLOBAL_EVENTS } from './events.js';
 import { activeTreaties, partnerOf, checkNonAggression, treatyUpkeep } from './diplomacy.js';
 import { globalOutcome, finalOutcome } from './victory.js';
+import { advance as advanceOutbreak, seed, detect, research as cureResearch, treat, autoSeed, regionInfection } from './outbreak.js';
 
 const ORG_ORDER = Object.fromEntries(ORG_IDS.map((o, i) => [o, i]));
 const rname = (id) => REGION[id]?.name ?? id;
@@ -33,6 +34,9 @@ export function resolveRound(match) {
     .filter((o) => o.round === round)
     .sort((a, b) => a.phase - b.phase || ORG_ORDER[a.org] - ORG_ORDER[b.org] || (a.id < b.id ? -1 : 1));
   const player = (id) => match.players.find((p) => p.id === id);
+
+  // The outbreak has been advancing in ticks during the round; apply whatever part of the round remains.
+  advanceOutbreak(match, 1 - w.outbreak.progress);
 
   // Pay for orders (funds were reserved at submission).
   for (const o of orders) w.orgs[o.org].funds = Math.max(0, w.orgs[o.org].funds - o.funds);
@@ -101,6 +105,10 @@ export function resolveRound(match) {
           found = NETWORKS.filter((n) => r.cells[n] > 0 && !concealed[reg]?.has(n));
           for (const n of found) w.orgs[n].exposure = clamp(w.orgs[n].exposure + 5);
           if (org.research >= 3) r.pressure -= 5;
+          for (const n of NETWORKS) {
+            if (!w.outbreak.strains[n].detectedRound && regionInfection(w.outbreak, reg, n) > 0
+              && REGION[reg].members.some((mm) => w.outbreak.infection[mm][n] >= INFECTED)) detect(match, n, o.org);
+          }
         }
         log(o, true, `investigated ${rname(reg)} (coverage ${Math.round(r.intel[o.org])})${found.length
           ? `; detected ${found.map((n) => `${n} (${r.cells[n]} cells)`).join(', ')}` : ''}.`);
@@ -156,22 +164,29 @@ export function resolveRound(match) {
         r.pressure -= 10 * m;
         r.confidence += 10;
         if (r.collapsed) r.recovery += 1;
+        treat(match, reg, m);
         org.reputation = clamp(org.reputation + 3 + (r.controller && r.controller !== o.org ? 2 : 0));
         addEvent(match, `${o.org} delivered international assistance to ${rname(reg)}.`);
         log(o, true, `delivered assistance to ${rname(reg)}.`);
         break;
       }
       case 'research': {
+        const gain = cureResearch(match, o.org, o.target, m);
         org.research += 1;
-        const total = ALLIANCES.reduce((s, a) => s + w.orgs[a].research, 0);
-        log(o, true, `advanced research (${org.research} for ${o.org}, ${total}/${COUNTERMEASURE_RESEARCH} shared).`);
-        if (!w.countermeasure && total >= COUNTERMEASURE_RESEARCH) {
-          w.countermeasure = true;
-          for (const id of REGION_IDS) w.regions[id].pressure -= 10;
-          addEvent(match, 'The joint countermeasure programme is deployed: pressure -10 everywhere and -3 every later round.', null, 'major');
-        }
+        const st = w.outbreak.strains[o.target];
+        log(o, gain > 0, gain > 0 ? `cure research on ${st.name} (+${Math.round(gain)}, cure ${Math.round(st.cure)}%).` : `research on ${st.name} had no effect.`);
         break;
       }
+      case 'quarantine':
+        w.outbreak.quarantine[reg] = o.org;
+        addEvent(match, `${o.org} placed ${rname(reg)} under quarantine.`, null, 'outbreak');
+        log(o, true, `quarantined ${rname(reg)}.`);
+        break;
+      case 'lift':
+        w.outbreak.quarantine[reg] = null;
+        addEvent(match, `${o.org} lifted the quarantine on ${rname(reg)}.`, null, 'outbreak');
+        log(o, true, `lifted the quarantine on ${rname(reg)}.`);
+        break;
       case 'recover':
         r.recovery += 1;
         log(o, true, `recovery programme in ${rname(reg)} (progress ${r.recovery}/${RECOVERY.progress}).`);
@@ -212,6 +227,14 @@ export function resolveRound(match) {
         log(o, true, `subverted institutions in ${cname(o.target)} (${lead} -${loss}).`);
         break;
       }
+      case 'seed': {
+        const c = o.target;
+        if (w.regions[COUNTRY[c].region].cells[o.org] < 1) { log(o, false, `seeding in ${cname(c)} failed: no cell in the region.`); break; }
+        seed(match, o.org, c, countered.has(COUNTRY[c].region) ? 1 : 2);
+        org.exposure = clamp(org.exposure + 4);
+        log(o, true, `seeded ${w.outbreak.strains[o.org].name} in ${cname(c)}.`);
+        break;
+      }
       case 'recruit':
         org.funds += 3;
         log(o, true, 'raised 3 funds.');
@@ -242,6 +265,8 @@ export function resolveRound(match) {
     if (r) clampRegion(r);
   }
 
+  if (round === 1) autoSeed(match);
+  w.outbreak.progress = 0;
   worldUpdate(match);
   collapseAndRecovery(match);
   treatyUpkeep(match);
@@ -261,12 +286,13 @@ function worldUpdate(match) {
     const cells = NETWORKS.reduce((s, n) => s + r.cells[n], 0);
     if (e >= 2) r.pressure += cells * (e >= 3 ? 2.5 : 1.5) * (1 - r.infra / 250);
     if (e >= 3 && cells > 0) r.pressure += 1;
+    // Pressure slowly eases back towards a baseline of 20 when nothing feeds it.
+    r.pressure -= Math.max(0, (r.pressure - 20) * 0.1);
     if (r.pressure < 30) r.stability += 2;
     if (r.pressure > 50) r.stability -= Math.round((r.pressure - 50) / 10);
     if (r.pressure > 60) r.confidence -= 3;
     if (r.stability > 70) r.confidence += 1;
     if (r.confidence < 30) r.stability -= 3;
-    if (w.countermeasure) r.pressure -= 3;
     for (const a of ALLIANCES) r.intel[a] -= e === 1 ? 5 : 10;
   }
   if (e >= 2) {
@@ -338,7 +364,7 @@ function income(match) {
   const w = match.world;
   for (const a of ALLIANCES) {
     const own = controlledBy(w, a).filter((r) => !r.collapsed);
-    const inc = (w.orgs[a].emergency ? 3 : 3 + own.reduce((s, r) => s + Math.round(r.value / 2), 0)) + (a === 'WATO' ? 2 : 0);
+    const inc = (w.orgs[a].emergency ? 3 : 3 + own.reduce((s, r) => s + Math.round((r.value / 2) * (w.outbreak.quarantine[r.id] ? 0.5 : 1)), 0)) + (a === 'WATO' ? 2 : 0);
     w.orgs[a].funds += Math.min(20, inc);
     report(match, a, `Income: +${Math.min(20, inc)} funds from ${own.length} controlled region${own.length === 1 ? '' : 's'}.`);
   }
@@ -354,8 +380,8 @@ function income(match) {
 function advance(match) {
   const w = match.world;
   const g = globalOutcome(w, false);
-  if (g.side === 'crisis' && g.collapsed >= GLOBAL.collapsedImmediate) {
-    finish(match, `Special endgame: ${g.collapsed} regions have collapsed.`);
+  if (g.side === 'crisis') {
+    finish(match, `Special endgame: ${g.reason}.`);
     return;
   }
   if (match.round >= ROUNDS) {

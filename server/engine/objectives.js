@@ -2,6 +2,7 @@
 import { ALLIANCES, NETWORKS } from '../../shared/rules.js';
 import { REGION, REGION_IDS, ROUTE_REGIONS, PLAYABLE, isAdjacent } from '../data.js';
 import { controlledBy } from './world.js';
+import { countriesInfected, regionInfection } from './outbreak.js';
 
 const regionName = (id) => REGION[id]?.name ?? id;
 const cellRegions = (w, net, min = 1) => Object.values(w.regions).filter((r) => r.cells[net] >= min);
@@ -44,17 +45,17 @@ export const ORG_OBJECTIVES = {
     },
   },
   FTM: {
-    text: 'Maintain cells in at least 7 regions.',
-    progress: (w) => Math.min(1, cellRegions(w, 'FTM').length / 7),
+    text: 'Ashfall reaches at least 35 countries at its peak.',
+    progress: (w) => Math.min(1, Math.max(countriesInfected(w.outbreak, 'FTM'), w.outbreak.strains.FTM.peakCountries) / 35),
   },
   PLF: {
-    text: 'Drive pressure to 60 or more in 4 trade-route regions where you hold cells.',
-    progress: (w) => Math.min(1, cellRegions(w, 'PLF').filter((r) => ROUTE_REGIONS.has(r.id) && r.pressure >= 60).length / 4),
+    text: 'Nightglass affects 20% or more of 4 regions on trade routes.',
+    progress: (w) => Math.min(1, [...ROUTE_REGIONS].filter((id) => regionInfection(w.outbreak, id, 'PLF') >= 20).length / 4),
   },
 };
 
 // ------------------------------------------------------------------ personal objectives
-const ALLIANCE_DECK = ['hold-region', 'stabilise-region', 'treaty-maker', 'investigator', 'win-country', 'clean-hands'];
+const ALLIANCE_DECK = ['hold-region', 'stabilise-region', 'treaty-maker', 'investigator', 'win-country', 'clean-hands', 'cure-lead'];
 const NETWORK_DECK = ['spread', 'flashpoint', 'shadow', 'broker', 'collapse'];
 
 function candidateRegions(w, org) {
@@ -87,8 +88,10 @@ function makeObjective(kind, match, player) {
     }
     case 'clean-hands':
       return { kind, text: 'Your alliance ends with reputation 65 or more and no breaches.' };
+    case 'cure-lead':
+      return { kind, text: 'Your alliance contributes the most research to at least one cure.' };
     case 'spread':
-      return { kind, text: 'Your network holds cells in at least 6 regions at the end.' };
+      return { kind, text: 'Your strain is present in at least 30 countries at the end.' };
     case 'flashpoint': {
       const region = rng.pick(REGION_IDS);
       return { kind, region, text: `Pressure in ${regionName(region)} is 70 or more at the end.` };
@@ -150,7 +153,11 @@ export function evaluatePersonal(match, player, orgScores) {
       break;
     case 'win-country': done = w.alignment[o.country]?.alliance === org; break;
     case 'clean-hands': done = w.orgs[org].reputation >= 65 && w.orgs[org].breaches === 0; break;
-    case 'spread': done = cellRegions(w, org).length >= 6; break;
+    case 'spread': done = countriesInfected(w.outbreak, org) >= 30; break;
+    case 'cure-lead':
+      done = Object.values(w.outbreak.strains).some((s) => s.cure > 0
+        && ALLIANCES.every((a) => a === org || s.cureCredit[a] < s.cureCredit[org]));
+      break;
     case 'flashpoint': done = w.regions[o.region].pressure >= 70; break;
     case 'shadow': done = w.orgs[org].exposure <= 30; break;
     case 'broker': {

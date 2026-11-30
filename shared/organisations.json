@@ -43,7 +43,7 @@
       "tagline": "Decentralised anti-establishment network",
       "doctrine": "A loose web of fictional separatist, survivalist and anti-centralisation groups. No agreed leadership. Thrives where institutions are weak and confidence is low.",
       "strengths": ["Rural reach", "Concealment", "Opportunism"],
-      "bonus": {"action": "conceal", "effect": "Concealment also protects one adjacent region."},
+      "bonus": {"action": "conceal", "effect": "Concealment also protects one adjacent region. Its strain, Ashfall, starts with Stealth 1."},
       "factions": ["Highland Autonomy League", "Frontier Survivalist Assemblies", "Self-Rule Coalition"]
     },
     {
@@ -52,7 +52,7 @@
       "tagline": "Fragmented transnational revolutionary network",
       "doctrine": "Rival fictional revolutionary committees competing for legitimacy. Strong in cities and along trade corridors; prone to internal splits.",
       "strengths": ["Urban organisation", "Propaganda", "Infiltration"],
-      "bonus": {"action": "agitate", "effect": "Agitation in regions on a trade route adds +4 pressure."},
+      "bonus": {"action": "agitate", "effect": "Agitation on trade routes adds +4 pressure. Its strain, Nightglass, spreads 50% faster along trade routes."},
       "factions": ["Committee of the Ports", "Workers' Vanguard Assembly", "Clandestine Liaison Bureau"]
     }
   ]

@@ -1,7 +1,7 @@
 // GLOBAL CRISIS — rules constants shared by server and client.
 // All threat mechanics are fictional and abstract ("crisis pressure").
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export const ROUNDS = 12;
 export const ROUNDS_PER_EPOCH = 3;
@@ -36,11 +36,28 @@ export const epochOf = (round) => Math.min(4, Math.max(1, Math.ceil(round / ROUN
 
 export const COLLAPSE = { stability: 15, pressure: 90, crisisStability: 20 };
 export const RECOVERY = { progress: 2, stability: 35, pressure: 60 };
-export const COUNTERMEASURE_RESEARCH = 16;
 export const MAX_CELLS = 5;
 
+// ------------------------------------------------------------------ outbreak (fictional, abstract)
+// Each network runs one invented strain described only by game statistics.
+export const TICK_SECONDS = 5;          // the world advances continuously between turns
+export const STRAIN_COLORS = { FTM: '#e8545e', PLF: '#b07cf2' };
+export const CURE_NEEDED = 100;
+export const INFECTED = 0.5;            // a country counts as infected at 0.5%
+export const TRAITS = {
+  spread: { label: 'Transmission', help: 'Faster growth inside countries and across borders, routes and air travel.' },
+  stealth: { label: 'Stealth', help: 'Later detection by the alliances; cure research cannot start before detection.' },
+  resilience: { label: 'Resilience', help: 'Slows cure research and blunts assistance and quarantine.' },
+  disruption: { label: 'Disruption', help: 'More damage to stability and more crisis pressure; collapses come sooner.' },
+};
+export const TRAIT_MAX = 4;
+export const TRAIT_COST = [4, 7, 11, 16];   // evolution points for levels 1..4
+
 // Global outcome thresholds (see docs/RULES.md).
-export const GLOBAL = { containment: 40, crisis: 55, collapsedCrisis: 5, collapsedImmediate: 8 };
+export const GLOBAL = {
+  containment: 46, crisis: 55, collapsedCrisis: 5, collapsedImmediate: 8,
+  worldInfectionCrisis: 35, worldInfectionImmediate: 65, worldInfectionContained: 10,
+};
 
 // Action catalogue. target: region | country | org | player | none
 // side: alliance | network | any. phase decides resolution order.
@@ -56,9 +73,13 @@ export const ACTIONS = {
   outreach: { side: 'alliance', ap: 1, funds: 2, target: 'country', phase: 3, label: 'Diplomatic outreach',
     help: 'Your influence in a country +10 (scaled by reputation); rivals lose 3.' },
   aid: { side: 'alliance', ap: 2, funds: 4, target: 'region', phase: 3, label: 'International assistance',
-    help: 'Stability +20, pressure -10, confidence +10, recovery +1 if collapsed. Reputation +3.' },
-  research: { side: 'alliance', ap: 1, funds: 2, target: 'none', phase: 3, label: 'Research',
-    help: 'Advance the shared countermeasure programme (16 research across all alliances deploys it).' },
+    help: 'Stability +20, pressure -10, confidence +10, infection -20% in the region, recovery +1 if collapsed. Reputation +3.' },
+  research: { side: 'alliance', ap: 1, funds: 2, target: 'strain', phase: 3, label: 'Cure research',
+    help: 'Advance the cure for a detected strain (+10, less against resilient strains). Credit counts for your score.' },
+  quarantine: { side: 'alliance', ap: 1, funds: 1, target: 'region', phase: 1, label: 'Quarantine region',
+    help: 'Cut spread into, out of and inside the region by 70%. Costs half its income and 2 confidence a round until lifted.' },
+  lift: { side: 'alliance', ap: 1, funds: 0, target: 'region', phase: 1, label: 'Lift quarantine',
+    help: 'Reopen a quarantined region.' },
   recover: { side: 'alliance', ap: 1, funds: 2, target: 'region', phase: 3, label: 'Recovery programme',
     help: 'Recovery +1 in a collapsed region.' },
   accuse: { side: 'alliance', ap: 1, funds: 0, target: 'player', phase: 5, label: 'Internal investigation',
@@ -66,6 +87,8 @@ export const ACTIONS = {
   leak: { side: 'alliance', ap: 1, funds: 0, target: 'none', phase: 2, label: 'Covert disclosure', doubleAgentOnly: true,
     help: 'Double agents only: pass your alliance secrets and 3 funds to your network.' },
 
+  seed: { side: 'network', ap: 1, funds: 3, target: 'country', phase: 4, label: 'Seed outbreak',
+    help: 'Start your strain in a country of a region where you hold a cell. Your first seeding is free.' },
   organise: { side: 'network', ap: 1, funds: 1, target: 'region', phase: 4, label: 'Organise cell',
     help: 'Add a cell. Must border a region where you already have cells. Free in epoch I.' },
   agitate: { side: 'network', ap: 1, funds: 1, target: 'region', phase: 4, label: 'Agitate',

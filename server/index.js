@@ -129,6 +129,7 @@ io.on('connection', (socket) => {
   act('respond', (m, pl, { id, accept }) => m.respond(pl, id, accept));
   act('denounce', (m, pl, { id }) => m.denounce(pl, id));
   act('chat', (m, pl, { channel, text }) => { m.chat(pl, channel, text); });
+  act('evolve', (m, pl, { trait }) => { m.evolve(pl, trait); });
 
   socket.on('disconnect', () => {
     clearInterval(refill);

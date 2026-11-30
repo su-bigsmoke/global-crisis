@@ -10,6 +10,7 @@ export function fundsCost(match, org, action) {
   let cost = def.funds;
   if (action === 'develop' && org === 'EAC') cost -= 1;
   if (action === 'organise' && match.epoch === 1) cost = 0;
+  if (action === 'seed' && !match.world.outbreak.strains[org]?.seeded) cost = 0;
   if ((action === 'aid' || action === 'recover') && match.world.orgs[org].emergency) cost = 0;
   if (match.modifiers?.aidDiscount && action === 'aid') cost -= 1;
   return Math.max(0, cost);
@@ -58,6 +59,14 @@ export function validateOrder(match, player, action, target) {
         if (!ok) return 'Cells can only expand into regions bordering your existing presence.';
       }
       if (action === 'agitate' && r.cells[player.org] < 1) return 'You need at least one cell in the region.';
+      if (action === 'quarantine') {
+        if (w.outbreak.quarantine[target]) return 'That region is already under quarantine.';
+        if (r.controller !== player.org && (r.controlShare?.[player.org] ?? 0) < 20) return 'You need control or at least 20% influence in the region to impose a quarantine.';
+      }
+      if (action === 'lift') {
+        if (!w.outbreak.quarantine[target]) return 'That region is not under quarantine.';
+        if (w.outbreak.quarantine[target] !== player.org && r.controller !== player.org) return 'Only the alliance that imposed it or the region\'s controller can lift it.';
+      }
       break;
     }
     case 'country': {
@@ -65,11 +74,23 @@ export function validateOrder(match, player, action, target) {
       if (!c?.playable) return 'Choose a sovereign country. Disputed and dependent territories are neutral.';
       if (action === 'outreach' && w.regions[c.region].collapsed) return 'Outreach is impossible while the region is collapsed.';
       if (action === 'subvert' && w.regions[c.region].cells[player.org] < 2) return 'Subversion needs two cells in the country\'s region.';
+      if (action === 'seed') {
+        const s = w.outbreak.strains[player.org];
+        if (s.cured || s.eradicated) return 'Your strain has been cured; it can no longer be seeded.';
+        if (w.regions[c.region].cells[player.org] < 1) return 'You need a cell in the country\'s region to seed there.';
+      }
       break;
     }
     case 'org':
       if (!ALLIANCES.includes(target)) return 'Choose an alliance.';
       break;
+    case 'strain': {
+      const s = w.outbreak.strains[target];
+      if (!s) return 'Choose a strain.';
+      if (!s.detectedRound) return 'That strain has not been detected yet.';
+      if (s.cured) return 'That strain is already cured.';
+      break;
+    }
     case 'player': {
       const t = match.players.find((p) => p.id === target);
       if (!t || t.org !== player.org || t.id === player.id) return 'Choose another member of your own organisation.';

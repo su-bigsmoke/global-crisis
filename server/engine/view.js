@@ -1,5 +1,6 @@
 // Per-player projection of match state. Nothing secret leaves the server unless this viewer may see it.
-import { ALLIANCES, NETWORKS, ORG_IDS, COUNTERMEASURE_RESEARCH, EPOCHS } from '../../shared/rules.js';
+import { ALLIANCES, NETWORKS, ORG_IDS, EPOCHS, TICK_SECONDS } from '../../shared/rules.js';
+import { countriesInfected, strainShare, POP, WORLD_POP } from './outbreak.js';
 import { canSeeTreaty, activeTreaties, partnerOf, publicRelations } from './diplomacy.js';
 import { visibleEvents } from './events.js';
 import { ORG_OBJECTIVES } from './objectives.js';
@@ -93,6 +94,34 @@ export function playerView(match, player) {
     };
   }
   const orders = match.orders.filter((o) => o.round === match.round && o.org === org);
+
+  // Outbreak: a strain is visible to its own network and to everyone once detected.
+  const ob = w.outbreak;
+  const visible = NETWORKS.filter((n) => n === org || ob.strains[n].detectedRound);
+  const infection = {};
+  for (const [id, row] of Object.entries(ob.infection)) {
+    const vals = NETWORKS.map((n) => (visible.includes(n) ? Math.round(row[n] * 10) / 10 : null));
+    if (vals.some((v) => v)) infection[id] = vals;
+  }
+  let visibleInfection = 0;
+  for (const [id, row] of Object.entries(ob.infection)) {
+    visibleInfection += visible.reduce((s, n) => s + row[n], 0) * (POP[id] || 0);
+  }
+  visibleInfection = Math.round((visibleInfection / WORLD_POP) * 10) / 10;
+  const strains = {};
+  for (const n of NETWORKS) {
+    const s = ob.strains[n];
+    if (!visible.includes(n)) { strains[n] = { network: n, hidden: true, seeded: s.seeded && n === org }; continue; }
+    strains[n] = {
+      network: n, name: s.name, traits: s.traits, seeded: s.seeded,
+      ep: n === org ? Math.floor(s.ep) : null,
+      origin: n === org || s.detectedRound ? s.origin : null,
+      detectedRound: s.detectedRound, detectedBy: s.detectedBy,
+      cure: Math.round(s.cure * 10) / 10, cureCredit: Object.fromEntries(Object.entries(s.cureCredit).map(([k, v]) => [k, Math.round(v)])),
+      cured: s.cured, eradicated: s.eradicated,
+      countries: countriesInfected(ob, n), share: Math.round(strainShare(ob, n) * 10) / 10,
+    };
+  }
   return {
     ...base,
     world: {
@@ -100,11 +129,15 @@ export function playerView(match, player) {
       influence: w.influence,
       alignment: w.alignment,
       orgs,
-      countermeasure: { deployed: w.countermeasure,
-        research: ALLIANCES.reduce((s, a) => s + w.orgs[a].research, 0), needed: COUNTERMEASURE_RESEARCH },
-      crisis: crisisIndex(w),
-      crisisHistory: match.history.crisis,
+      crisis: { ...crisisIndex(w), infection: visibleInfection },
+      crisisHistory: match.history.crisis.map((h) => ({ round: h.round, index: h.index, collapsed: h.collapsed })),
       relations: publicRelations(match),
+      outbreak: {
+        strains, infection, quarantine: ob.quarantine, progress: ob.progress,
+        tickSeconds: TICK_SECONDS, columns: NETWORKS,
+        feed: ob.feed.filter((e) => visible.includes(e.strain)).slice(-30),
+        flights: (ob.flights || []).filter((e) => visible.includes(e.strain)).slice(-10),
+      },
     },
     orders,
     treaties: match.treaties.filter((t) => canSeeTreaty(match, t, org)).map((t) => ({
