@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "organisations": [
+    {
+      "id": "WATO", "short": "WATO", "name": "Western Atlantic Treaty Organisation", "kind": "alliance",
+      "color": "#4f8df7",
+      "tagline": "Atlantic security and diplomatic coordination",
+      "doctrine": "A defensive and economic compact of Atlantic-facing states on four continents. Strong intelligence infrastructure and diplomatic reach; thin presence in continental Asia.",
+      "strengths": ["Intelligence infrastructure", "Diplomatic influence", "Security cooperation"],
+      "bonus": {"action": "investigate", "effect": "Investigations grant +10 extra intelligence coverage, and the Atlantic network yields +2 funds every round."},
+      "factions": ["Atlantic Security Directorate", "Trade and Finance Council", "Southern Atlantic Caucus"]
+    },
+    {
+      "id": "EAC", "short": "EAC", "name": "Eastern Accord Coalition", "kind": "alliance",
+      "color": "#d5a33b",
+      "tagline": "Industrial capacity and coordinated logistics",
+      "doctrine": "A manufacturing and shipping coalition spanning the western Pacific, the Indian Ocean rim and East Africa. Builds infrastructure faster than anyone; diplomatically cautious.",
+      "strengths": ["Industrial capacity", "Infrastructure", "Strategic logistics"],
+      "bonus": {"action": "develop", "effect": "Infrastructure development costs 1 less fund."},
+      "factions": ["Pacific Industrial Board", "Maritime Logistics Office", "Indian Ocean Partners"]
+    },
+    {
+      "id": "SCC", "short": "SCC", "name": "Southern Cooperation Compact", "kind": "alliance",
+      "color": "#e07845",
+      "tagline": "Resource networks and diplomatic independence",
+      "doctrine": "A resource and agriculture compact linking South America, southern and western Africa, the Mediterranean south and South Asia. Flexible diplomacy; vulnerable to instability.",
+      "strengths": ["Natural resources", "Agriculture", "Trade routes", "Diplomatic flexibility"],
+      "bonus": {"action": "outreach", "effect": "Diplomatic outreach gains +2 extra influence."},
+      "factions": ["Atlantic South Bloc", "Mediterranean Forum", "Monsoon Partnership"]
+    },
+    {
+      "id": "CEC", "short": "CEC", "name": "Continental Eurasian Council", "kind": "alliance",
+      "color": "#22a58b",
+      "tagline": "Strategic geography and energy influence",
+      "doctrine": "An overland bloc from the Rhine to the Pacific steppe and the Persian Gulf. Controls energy corridors and continental infrastructure; few ports of its own.",
+      "strengths": ["Energy resources", "Strategic geography", "Infrastructure networks"],
+      "bonus": {"action": "stabilise", "effect": "Stabilisation grants +4 extra stability."},
+      "factions": ["Rhine-Danube Directorate", "Energy Corridor Authority", "Steppe Council"]
+    },
+    {
+      "id": "FTM", "short": "FTM", "name": "Free Territories Movement", "kind": "network",
+      "color": "#d65b62",
+      "tagline": "Decentralised anti-establishment network",
+      "doctrine": "A loose web of fictional separatist, survivalist and anti-centralisation groups. No agreed leadership. Thrives where institutions are weak and confidence is low.",
+      "strengths": ["Rural reach", "Concealment", "Opportunism"],
+      "bonus": {"action": "conceal", "effect": "Concealment also protects one adjacent region."},
+      "factions": ["Highland Autonomy League", "Frontier Survivalist Assemblies", "Self-Rule Coalition"]
+    },
+    {
+      "id": "PLF", "short": "PLF", "name": "People's Liberation Front", "kind": "network",
+      "color": "#a77be8",
+      "tagline": "Fragmented transnational revolutionary network",
+      "doctrine": "Rival fictional revolutionary committees competing for legitimacy. Strong in cities and along trade corridors; prone to internal splits.",
+      "strengths": ["Urban organisation", "Propaganda", "Infiltration"],
+      "bonus": {"action": "agitate", "effect": "Agitation in regions on a trade route adds +4 pressure."},
+      "factions": ["Committee of the Ports", "Workers' Vanguard Assembly", "Clandestine Liaison Bureau"]
+    }
+  ]
+}

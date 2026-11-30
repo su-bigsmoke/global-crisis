@@ -1,0 +1,210 @@
+{
+  "version": 1,
+  "notes": "Starting alignment of the fictional alliances. status: founding | member | partner | contested. Contested countries list a rival alliance and start with split influence. Every playable country not listed is neutral/independent. Alignment changes through play.",
+  "members": {
+    "WATO": {
+      "founding": [
+        "US",
+        "CA",
+        "GB",
+        "PT",
+        "NO",
+        "IS"
+      ],
+      "member": [
+        "IE",
+        "NL",
+        "BE",
+        "LU",
+        "DK",
+        "FI",
+        "EE",
+        "LV",
+        "LT",
+        "MA",
+        "SN",
+        "CL",
+        "UY"
+      ],
+      "partner": [
+        "CI",
+        "GH",
+        "PA",
+        "CR",
+        "DO",
+        "GT",
+        "JM",
+        "BS",
+        "TT"
+      ]
+    },
+    "EAC": {
+      "founding": [
+        "CN",
+        "JP",
+        "KR",
+        "SG"
+      ],
+      "member": [
+        "VN",
+        "PH",
+        "MY",
+        "TH",
+        "AU",
+        "NZ",
+        "BD",
+        "LK",
+        "KE",
+        "TZ",
+        "AE",
+        "OM"
+      ],
+      "partner": [
+        "PG",
+        "FJ",
+        "ET",
+        "RW",
+        "UG",
+        "MU",
+        "MV",
+        "KH",
+        "LA",
+        "QA",
+        "BN",
+        "TL"
+      ]
+    },
+    "SCC": {
+      "founding": [
+        "BR",
+        "IN",
+        "ZA",
+        "AR"
+      ],
+      "member": [
+        "ES",
+        "IT",
+        "GR",
+        "PE",
+        "BO",
+        "PY",
+        "EC",
+        "AO",
+        "NA",
+        "BW",
+        "NG",
+        "EG",
+        "SA",
+        "DZ"
+      ],
+      "partner": [
+        "GY",
+        "SR",
+        "ZM",
+        "ZW",
+        "MZ",
+        "CM",
+        "GA",
+        "TN",
+        "MG",
+        "MT",
+        "CY",
+        "NP"
+      ]
+    },
+    "CEC": {
+      "founding": [
+        "DE",
+        "FR",
+        "RU",
+        "KZ"
+      ],
+      "member": [
+        "AT",
+        "HU",
+        "SK",
+        "CZ",
+        "RO",
+        "BG",
+        "RS",
+        "BY",
+        "GE",
+        "AZ",
+        "UZ",
+        "TM",
+        "IR",
+        "IQ",
+        "PK",
+        "MN"
+      ],
+      "partner": [
+        "KG",
+        "TJ",
+        "AM",
+        "KW",
+        "MD",
+        "ME",
+        "MK",
+        "AL"
+      ]
+    }
+  },
+  "contested": [
+    {
+      "country": "MX",
+      "alliances": [
+        "WATO",
+        "EAC"
+      ]
+    },
+    {
+      "country": "ID",
+      "alliances": [
+        "EAC",
+        "SCC"
+      ]
+    },
+    {
+      "country": "TR",
+      "alliances": [
+        "CEC",
+        "SCC"
+      ]
+    },
+    {
+      "country": "UA",
+      "alliances": [
+        "WATO",
+        "CEC"
+      ]
+    },
+    {
+      "country": "PL",
+      "alliances": [
+        "CEC",
+        "WATO"
+      ]
+    },
+    {
+      "country": "VE",
+      "alliances": [
+        "SCC",
+        "CEC"
+      ]
+    },
+    {
+      "country": "CD",
+      "alliances": [
+        "SCC",
+        "EAC"
+      ]
+    },
+    {
+      "country": "BH",
+      "alliances": [
+        "WATO",
+        "SCC"
+      ]
+    }
+  ]
+}

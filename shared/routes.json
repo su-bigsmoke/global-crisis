@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "notes": "Strategic trade routes between regions. Used for the trade layer, income bonuses and pressure spread.",
+  "routes": [
+    {"id": "north-atlantic", "name": "North Atlantic", "kind": "sea", "regions": ["REGION_001", "REGION_006"]},
+    {"id": "channel-rhine", "name": "Channel and Rhine corridor", "kind": "sea", "regions": ["REGION_006", "REGION_007"]},
+    {"id": "panama", "name": "Panama Canal approaches", "kind": "sea", "regions": ["REGION_001", "REGION_002", "REGION_003"]},
+    {"id": "south-atlantic", "name": "South Atlantic", "kind": "sea", "regions": ["REGION_004", "REGION_015"]},
+    {"id": "cape", "name": "Cape route", "kind": "sea", "regions": ["REGION_005", "REGION_018", "REGION_015"]},
+    {"id": "gibraltar-med", "name": "Gibraltar and the Mediterranean", "kind": "sea", "regions": ["REGION_008", "REGION_014"]},
+    {"id": "suez-red-sea", "name": "Suez and the Red Sea", "kind": "sea", "regions": ["REGION_014", "REGION_013", "REGION_017"]},
+    {"id": "bosporus", "name": "Bosporus and the Black Sea", "kind": "sea", "regions": ["REGION_012", "REGION_009", "REGION_010"]},
+    {"id": "hormuz", "name": "Strait of Hormuz", "kind": "sea", "regions": ["REGION_013", "REGION_012", "REGION_019"]},
+    {"id": "malacca", "name": "Strait of Malacca", "kind": "sea", "regions": ["REGION_019", "REGION_021", "REGION_020"]},
+    {"id": "trans-pacific", "name": "Trans-Pacific", "kind": "sea", "regions": ["REGION_001", "REGION_020"]},
+    {"id": "coral-sea", "name": "Coral Sea and South Pacific", "kind": "sea", "regions": ["REGION_022", "REGION_021"]},
+    {"id": "danube-baltic", "name": "Baltic and Danube corridor", "kind": "land", "regions": ["REGION_006", "REGION_009", "REGION_007"]},
+    {"id": "eurasian-land", "name": "Eurasian land bridge", "kind": "land", "regions": ["REGION_020", "REGION_011", "REGION_010", "REGION_009"]},
+    {"id": "caspian", "name": "Caspian energy corridor", "kind": "land", "regions": ["REGION_011", "REGION_012"]},
+    {"id": "trans-sahara", "name": "Trans-Saharan routes", "kind": "land", "regions": ["REGION_014", "REGION_015", "REGION_016"]},
+    {"id": "great-lakes", "name": "Great Lakes and Congo corridor", "kind": "land", "regions": ["REGION_016", "REGION_017", "REGION_018"]},
+    {"id": "andean-amazon", "name": "Andes and Amazon corridor", "kind": "land", "regions": ["REGION_003", "REGION_004", "REGION_005"]}
+  ]
+}
