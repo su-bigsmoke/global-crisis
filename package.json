@@ -1,0 +1,9 @@
+{
+  "name": "global-crisis-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {"dev": "concurrently \"vite --host 0.0.0.0\" \"node server.js\"", "build": "vite build", "start": "node server.js"},
+  "dependencies": {"@vitejs/plugin-react": "latest", "concurrently": "latest", "express": "latest", "lucide-react": "latest", "react": "latest", "react-dom": "latest", "socket.io": "latest", "socket.io-client": "latest", "vite": "latest"},
+  "devDependencies": {"typescript": "latest"}
+}
