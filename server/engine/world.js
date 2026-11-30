@@ -28,8 +28,8 @@ export function initialInfluence(rng) {
 
 /** Starting network cells: each network starts in three regions. */
 const NETWORK_START = {
-  FTM: ['REGION_002', 'REGION_015', 'REGION_011'],
-  PLF: ['REGION_003', 'REGION_019', 'REGION_009'],
+  FTM: ['REGION_005', 'REGION_015', 'REGION_008'],
+  PLF: ['REGION_003', 'REGION_017', 'REGION_019'],
 };
 
 export function createWorld(rng) {
@@ -59,7 +59,7 @@ export function createWorld(rng) {
     const network = NETWORKS.includes(id);
     orgs[id] = {
       id,
-      funds: network ? 8 : 10,
+      funds: network ? 8 : id === 'WATO' ? 14 : id === 'EAC' ? 12 : 10,
       reputation: 60,
       research: 0,
       exposure: network ? 20 : 0,

@@ -3,7 +3,7 @@ import { ALLIANCES, NETWORKS, ORG_IDS, GLOBAL } from '../../shared/rules.js';
 import { ORG_OBJECTIVES, evaluatePersonal } from './objectives.js';
 import { controlledBy } from './world.js';
 import { PLAYABLE } from '../data.js';
-import { worldInfection, countriesInfected, strainShare } from './outbreak.js';
+import { worldInfection, countriesInfected, strainShare, regionsWithStrain } from './outbreak.js';
 import { CURE_NEEDED } from '../../shared/rules.js';
 
 export function crisisIndex(world) {
@@ -47,7 +47,7 @@ export function orgScores(match, global) {
       const own = controlledBy(w, org).filter((r) => !r.collapsed);
       const value = own.reduce((s, r) => s + r.value, 0);
       // Control is measured against the alliance's own starting position (asymmetric starts).
-      parts.control = 25 * Math.min(1, own.length / ((o.startRegions || 3) + 1))
+      parts.control = 25 * Math.min(1, own.length / Math.min((o.startRegions || 3) + 1, 6))
         + 5 * Math.min(1, value / Math.max(1, o.startValue || 1));
       parts.stability = own.length ? 10 * (own.reduce((s, r) => s + r.stability, 0) / own.length / 100) : 0;
       const aligned = PLAYABLE.filter((c) => w.alignment[c.id]?.alliance === org).length;
@@ -60,10 +60,12 @@ export function orgScores(match, global) {
       const st = w.outbreak.strains[org];
       const cells = Object.values(w.regions).filter((r) => r.cells[org] >= 1);
       // Networks score on the peak reach of their strain, so an early cure does not erase what they achieved.
-      parts.spread = 25 * Math.min(1, Math.max(countriesInfected(w.outbreak, org), st.peakCountries) / 50);
-      parts.depth = 10 * Math.min(1, Math.max(strainShare(w.outbreak, org), st.peakShare) / 15);
-      parts.cells = 10 * Math.min(1, cells.length / 6);
-      parts.collapse = 10 * Math.min(1, cells.filter((r) => r.collapsed).length / 2);
+      parts.spread = 25 * Math.min(1, Math.max(countriesInfected(w.outbreak, org), st.peakCountries) / 100);
+      // Breadth across regions, not population share (which would just reward starting next to India).
+      st.peakRegions = Math.max(st.peakRegions || 0, regionsWithStrain(w.outbreak, org).length);
+      parts.regions = 10 * Math.min(1, st.peakRegions / 14);
+      parts.cells = 10 * Math.min(1, cells.length / 9);
+      parts.collapse = 10 * Math.min(1, cells.filter((r) => r.collapsed).length / 3);
       parts.secrecy = 5 * (1 - o.exposure / 100);
       parts.uncured = st.seeded && !st.cured ? 8 : 0;
       parts.global = global.side === 'crisis' ? 10 : global.side === 'coalition' ? -10 : 0;

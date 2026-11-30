@@ -55,7 +55,7 @@ test('simultaneous orders resolve identically regardless of submission order', (
       [players.FTM, 'agitate', 'REGION_015'],
       [players.WATO, 'stabilise', 'REGION_015'],
       [players.SCC, 'aid', 'REGION_015'],
-      [players.PLF, 'organise', 'REGION_008'],
+      [players.PLF, 'organise', 'REGION_004'],
     ];
     for (const [p, a, t] of reverse ? orders.reverse() : orders) m.order(p, a, t);
     resolve(m);
@@ -254,4 +254,27 @@ test('control recomputation is stable', () => {
   const before = JSON.stringify(Object.values(m.world.regions).map((r) => r.controller));
   recomputeControl(m.world);
   assert.equal(JSON.stringify(Object.values(m.world.regions).map((r) => r.controller)), before);
+});
+
+test('recommended moves are valid, queueable and do not consume the match RNG', () => {
+  const { m, players } = sixPlayerMatch({ seed: 21 });
+  for (const org of ORG_IDS) {
+    const p = players[org];
+    const before = m.rng.state;
+    const v = playerView(m, p);
+    assert.equal(m.rng.state, before, `${org}: computing suggestions must not roll dice`);
+    assert.ok(v.suggestions.length >= 1, `${org} gets at least one suggestion`);
+    for (const s of v.suggestions) assert.ok(s.why && s.label);
+    const s = v.suggestions[0];
+    m.order(p, s.action, s.target);
+    assert.ok(!playerView(m, p).suggestions.some((x) => x.action === s.action && x.target === s.target), 'queued move drops off the list');
+  }
+});
+
+test('standing shows only your own score and rank', () => {
+  const { m, players } = sixPlayerMatch();
+  const v = playerView(m, players.WATO);
+  assert.equal(typeof v.standing.score, 'number');
+  assert.ok(v.standing.rank >= 1 && v.standing.rank <= 6);
+  assert.ok(!('scores' in v.standing));
 });

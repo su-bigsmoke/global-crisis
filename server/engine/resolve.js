@@ -364,7 +364,7 @@ function income(match) {
   const w = match.world;
   for (const a of ALLIANCES) {
     const own = controlledBy(w, a).filter((r) => !r.collapsed);
-    const inc = (w.orgs[a].emergency ? 3 : 3 + own.reduce((s, r) => s + Math.round((r.value / 2) * (w.outbreak.quarantine[r.id] ? 0.5 : 1)), 0)) + (a === 'WATO' ? 2 : 0);
+    const inc = (w.orgs[a].emergency ? 3 : 3 + own.reduce((s, r) => s + Math.round((r.value / 2) * (w.outbreak.quarantine[r.id] ? 0.5 : 1)), 0)) + (a === 'WATO' || a === 'CEC' ? 2 : 0);
     w.orgs[a].funds += Math.min(20, inc);
     report(match, a, `Income: +${Math.min(20, inc)} funds from ${own.length} controlled region${own.length === 1 ? '' : 's'}.`);
   }

@@ -146,7 +146,9 @@ export function evolve(match, player, trait) {
 export function research(match, org, strain, mult = 1) {
   const s = match.world.outbreak.strains[strain];
   if (!s?.detectedRound || s.cured) return 0;
-  const gain = 10 * (1 - 0.12 * s.traits.resilience) * mult;
+  // The wider a strain has spread, the harder the world works on its cure (up to twice as fast at 80+ countries).
+  const alarm = 1 + Math.min(1, countriesInfected(match.world.outbreak, strain) / 80);
+  const gain = 7.2 * (1 - 0.1 * s.traits.resilience) * alarm * mult;
   s.cure = Math.min(CURE_NEEDED, s.cure + gain);
   s.cureCredit[org] += gain;
   if (s.cure >= CURE_NEEDED) {
@@ -260,6 +262,7 @@ export function advance(match, fraction) {
     s.ep += (2 + infected / 4 + 2 * collapsedWith) * (pk.epMult || 1) * f;
     s.peakCountries = Math.max(s.peakCountries, infected);
     s.peakShare = Math.max(s.peakShare, strainShare(ob, n));
+    s.peakRegions = Math.max(s.peakRegions || 0, regionsWithStrain(ob, n).length);
     // Detection by spread.
     if (!s.detectedRound && infected >= (5 + 4 * t.stealth) * (pk.detectMult || 1)) detect(match, n, null);
   }

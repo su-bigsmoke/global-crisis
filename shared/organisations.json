@@ -34,7 +34,7 @@
       "tagline": "Strategic geography and energy influence",
       "doctrine": "An overland bloc from the Rhine to the Pacific steppe and the Persian Gulf. Controls energy corridors and continental infrastructure; few ports of its own.",
       "strengths": ["Energy resources", "Strategic geography", "Infrastructure networks"],
-      "bonus": {"action": "stabilise", "effect": "Stabilisation grants +4 extra stability."},
+      "bonus": {"action": "stabilise", "effect": "Stabilisation grants +4 extra stability, and energy revenues yield +2 funds every round."},
       "factions": ["Rhine-Danube Directorate", "Energy Corridor Authority", "Steppe Council"]
     },
     {

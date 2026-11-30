@@ -6,7 +6,8 @@ import { canSeeTreaty, activeTreaties, partnerOf, publicRelations } from './dipl
 import { visibleEvents } from './events.js';
 import { ORG_OBJECTIVES } from './objectives.js';
 import { apUsed } from './orders.js';
-import { crisisIndex } from './victory.js';
+import { crisisIndex, orgScores, globalOutcome } from './victory.js';
+import { suggestions } from './ai.js';
 
 export const channelAllowed = (player, channel) => {
   if (channel === 'global') return true;
@@ -97,6 +98,14 @@ export function playerView(match, player) {
   }
   const orders = match.orders.filter((o) => o.round === match.round && o.org === org);
 
+  // Live standing: your own score, breakdown and rank (other organisations' scores stay private).
+  let standing = null;
+  if (org) {
+    const scores = orgScores(match, globalOutcome(w, false));
+    const rank = 1 + ORG_IDS.filter((o) => scores[o].total > scores[org].total).length;
+    standing = { score: scores[org].total, parts: scores[org].parts, rank, of: ORG_IDS.length };
+  }
+
   // Outbreak: a strain is visible to its own network and to everyone once detected.
   const ob = w.outbreak;
   const visible = NETWORKS.filter((n) => n === org || ob.strains[n].detectedRound);
@@ -149,5 +158,7 @@ export function playerView(match, player) {
     events: visibleEvents(match, org).slice(-80),
     reports: (match.reports[org] || []).slice(-40),
     outcome: match.outcome ?? null,
+    standing,
+    suggestions: suggestions(match, player),
   };
 }
