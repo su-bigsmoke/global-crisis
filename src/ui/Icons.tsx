@@ -26,6 +26,8 @@ const P: Record<string, string> = {
   shield: 'M12 3 4 6v6c0 4.4 3.4 8.1 8 9 4.6-.9 8-4.6 8-9V6l-8-3Z',
   pulse: 'M3 12h4l2-6 4 12 2-6h6',
   pause: 'M8 5v14M16 5v14',
+  sound: 'M4 9v6h4l5 4V5L8 9H4Zm12.5-.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12',
+  mute: 'M4 9v6h4l5 4V5L8 9H4Zm12 1 5 5m0-5-5 5',
   play: 'M7 5v14l11-7L7 5Z',
   bolt: 'M13 2 4 14h7l-1 8 9-12h-7l1-8Z',
   cross: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6V3Z',

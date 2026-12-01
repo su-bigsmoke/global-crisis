@@ -1,4 +1,4 @@
-# GLOBAL CRISIS — rules specification (v0.4.0)
+# GLOBAL CRISIS — rules specification (v0.5.0)
 
 All numbers live in `shared/rules.js` and `server/engine/*`. All organisations and threat mechanics are fictional. The two strains are invented and described only by abstract game statistics (spread, stealth, resilience, disruption); there are no real organisms, methods or attack details.
 
@@ -39,7 +39,7 @@ Each network picks a **parody strain** in the lobby (or gets a random one nobody
 | Players | 6–10 humans. With AI fill on (default), the host can start with fewer and AI delegates take empty organisations. |
 | Organisations | Four alliances (WATO, EAC, SCC, CEC) and two networks (FTM, PLF). Max two delegates per organisation. |
 | Length | Real time. 12 cycles in 4 epochs of 3 cycles. Standard speed: 150-second cycles (about 35 minutes with ceasefires); Blitz: 90-second cycles (about 20 minutes). All durations below are for Standard and scale with speed. |
-| Command points (CP) | Per delegate. Start with 2, refill 1 every 60 seconds, cap 4. Half speed in emergency administration. |
+| Command points (CP) | Per delegate. Start with 2, refill 1 every 45 seconds, cap 6. Half speed in emergency administration. |
 | Funds | Shared by the organisation, paid when an operation starts. WATO starts with 14, EAC 12, SCC and CEC 10, networks 8. |
 
 **Allocation.** Delegates who picked an organisation keep it. Others fill empty organisations first (alliances, then networks), then join alliances with a single delegate. With 6 players there is one per organisation; players 7–10 become the second delegate of WATO, EAC, SCC, CEC in that order. Two-delegate organisations have a Director and an Envoy.
@@ -48,9 +48,9 @@ Each network picks a **parody strain** in the lobby (or gets a random one nobody
 
 There are no turns. The server ticks once a second and everything below runs continuously.
 
-- **Operations.** Starting an operation pays its CP and funds at once; it then runs for its duration (10–45 s) and lands when its bar fills. Each delegate runs at most **2 operations at a time**. Cancelling within the first 5 seconds refunds everything; later cancels refund nothing. Operations in progress are visible on the map: your own, and the public operations of every alliance (assistance, stabilisation, infrastructure, quarantine, research, recovery). Network operations stay hidden.
+- **Operations.** Starting an operation pays its CP and funds at once; it then runs for its duration (10–45 s) and lands when its bar fills. Each delegate runs at most **3 operations at a time**. Cancelling within the first 5 seconds refunds everything; later cancels refund nothing. Operations in progress are visible on the map: your own, and the public operations of every alliance (assistance, stabilisation, infrastructure, quarantine, research, recovery). Network operations stay hidden.
 - **Joint operations.** An operation lands at +50% if a partner under an active joint-operation treaty acted in the same region within the last 60 seconds.
-- **Cycle end** (every 150 s): outbreak catch-up, first automatic release at the end of cycle 1, world update (cell pressure, spread to calmer neighbours, stability drift, intelligence decay), collapse and recovery, treaty upkeep, country alignment and region control, income, global event (from cycle 4). Operations still running carry over into the next cycle.
+- **Cycle end** (every 150 s): outbreak catch-up, first automatic release at the end of cycle 1, world update (cell pressure, spread to calmer neighbours, stability drift, intelligence decay), collapse and recovery, treaty upkeep, country alignment and region control, income. Operations still running carry over into the next cycle.
 - **Ceasefires** before cycles 4, 7 and 10: 60 seconds in which operations, teams, flashpoints, command points and the outbreak are frozen. Diplomacy is open; treaties signed during a ceasefire give both parties +2 reputation. Everything resumes with its remaining time.
 - **Pause.** The host can pause and resume at any time (Space). The match pauses itself when every human delegate is disconnected and resumes when one returns. The host can also skip to the end of a cycle (running operations land at once) or end a ceasefire early.
 - **Outbreak** advances every 5 seconds.
@@ -58,16 +58,43 @@ There are no turns. The server ticks once a second and everything below runs con
 
 ### Field teams
 
-Every alliance fields an **Intelligence**, a **Medical** and a **Stabilisation** team; every network fields **two agents**. Teams travel border to border (18 s per region crossed) and work wherever they stand:
+Every alliance fields an **Intelligence**, a **Medical**, a **Stabilisation** and a **Rapid response** team; every network fields **three agents**. Teams travel border to border (18 s per region crossed) and work wherever they stand:
 
 | Team | Effect while standing in a region (per cycle) | On arrival |
 |---|---|---|
 | Intelligence | Your coverage +35 | Detects hidden strains with 1%+ infection there; spots network agents (their exposure +6) |
 | Medical | Infection −25% per cycle (less against Resilience) | — |
 | Stabilisation | Stability +10, pressure −6 | — |
+| Rapid response | None (moves twice as fast: 9 s per region) | Answers any flashpoint, whatever team it asks for |
 | Agent (network) | Pressure +3, own exposure +1.5 | Lets you organise a cell in that region even without a bordering cell; shields local cells from counterintelligence |
 
 An operation started where **your own team stands** runs 40% faster and lands 25% stronger. Alliance teams are visible to everyone. Agents are visible only to their own network, to alliances with 50+ intelligence in that region, and to anyone with a team in the same region.
+
+### World events
+
+From cycle 2, every 100–140 seconds a fictional world event interrupts the match with a full-screen card, breaking news and a map effect. Leaders are parody archetypes (the Strongman, the Tech Messiah, the Oil Prince, the Senile Superpower), never real people. Who decides:
+
+- **Vote** (Emergency World Summit): every delegate votes within 35 s; majority carries, ties go to the default (a strongly worded statement).
+- **Controller** (festival, Strongman's parade, Oil Prince's mega-city): the alliance controlling the region decides; with no controller the default applies.
+- **Leader** (miracle cure rumour): the alliance with the most regions decides.
+- **None** (attack, coup, solar flare, market crash, wellness guru, Senile Superpower naps, mass exodus): applies at once.
+
+| Event | Effect |
+|---|---|
+| Mega festival | Cancel: decider −4 funds, stability −4, confidence −8. Let it play: +3 funds, infection there ×1.6, strains present +2 EP, pressure +4. |
+| Attack | Stability −15, pressure +12, confidence −10; opens a double-reward flashpoint (stabilisation team or assistance). |
+| Emergency summit | Sanctions on the most exposed network (exposure +15, funds −4) · relief fund (alliances +3 funds, all regions stability +3) · lockdown of the most infected region · statement (networks +2 funds). |
+| Coup | Every alliance −15 influence in the region, stability −10; opens a triple-reward flashpoint (intelligence team or investigate, 75 s). |
+| Solar flare | All alliance intelligence coverage halved. |
+| Market crash | Alliances lose 25% of funds; networks +3. |
+| Wellness guru | Every detected strain −6 cure; confidence −12 in the region. |
+| Miracle cure rumour | Endorse: coin flip between every detected strain +10 cure and reputation +4, or reputation −8. Silence: nothing. |
+| Strongman's parade | Attend: stability +10, pressure −6, reputation −4. Boycott: reputation +4, stability −6, pressure +5. |
+| Oil Prince's mega-city | Accept: infrastructure +15, +5 funds, own influence there −8. Decline: confidence +6. |
+| Senile Superpower naps | The oldest public treaty lapses; with none, confidence −4 everywhere. |
+| Mass exodus | The most pressured region −8 pressure; its neighbours +6 pressure and imported infection. |
+
+Decisions freeze during ceasefires and pauses. The old random global-event deck is retired.
 
 ### Flashpoints
 

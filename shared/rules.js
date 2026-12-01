@@ -1,7 +1,7 @@
 // GLOBAL CRISIS — rules constants shared by server and client.
 // All threat mechanics are fictional and abstract ("crisis pressure").
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 
 // ------------------------------------------------------------------ real time
 // Play is continuous. A "cycle" (formerly a round) passes automatically on a clock; it pays income,

@@ -11,18 +11,23 @@ import { ROUNDS, STRAIN_COLORS, EPOCHS, CEASEFIRE_CYCLES } from '../../shared/ru
 import { cpNow, cycleLeft, fmt, gameNow, nextCpIn, opProgress, opSecondsLeft, useNow } from './clock';
 import { ACTION_DEFS, targetName, teamGlyph } from './live';
 import type { Team } from './types';
+import { HeadlineBar, WorldEventCard } from './News';
+import { Dock, FloatWindow, WINDOWS, useIsDesktop, useWindows, type Win } from './Dock';
+import { isMuted, onMute, setMuted, sfx } from './sound';
 
 const STRAIN_COLOR = STRAIN_COLORS as Record<string, string>;
 
 export type Tab = 'situation' | 'outbreak' | 'diplomacy' | 'intelligence' | 'operations' | 'objectives';
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'situation', label: 'Situation', icon: 'globe' },
-  { id: 'outbreak', label: 'Outbreak', icon: 'pulse' },
-  { id: 'diplomacy', label: 'Diplomacy', icon: 'handshake' },
-  { id: 'intelligence', label: 'Intelligence', icon: 'eye' },
-  { id: 'operations', label: 'Operations', icon: 'target' },
-  { id: 'objectives', label: 'Objectives', icon: 'flag' },
-];
+const LAYER_INFO: Record<string, { icon: string; text: string; legend: string }> = {
+  outbreak: { icon: 'pulse', text: 'Where each known strain has spread, with hotspots and quarantines.', legend: 'linear-gradient(90deg,#2a1c22,#c23a4a,#ff6b6b)' },
+  political: { icon: 'flag', text: 'Which alliance each country leans to, and contested ground.', legend: 'linear-gradient(90deg,#4f8df7,#e0a23c,#3cc7a8,#c264ff)' },
+  regions: { icon: 'globe', text: 'The 22 strategic regions and who controls them.', legend: 'linear-gradient(90deg,#20344f,#4f8df7,#e0a23c)' },
+  diplomacy: { icon: 'handshake', text: 'Your treaties and rivalries at a glance.', legend: 'linear-gradient(90deg,#3cc79a,#5a6a80,#e2525c)' },
+  trade: { icon: 'route', text: 'Trade routes: the arteries that carry money and infection.', legend: 'linear-gradient(90deg,#1b2a3d,#d9b25a)' },
+  threat: { icon: 'alert', text: 'Abstract crisis pressure: where collapse is coming.', legend: 'linear-gradient(90deg,#1b2a3d,#e2a052,#e2525c)' },
+  intel: { icon: 'eye', text: 'Your intelligence coverage: you only see cells where it is 50+.', legend: 'linear-gradient(90deg,#141d2a,#3a6fb0,#7ec3ff)' },
+  infra: { icon: 'shield', text: 'Infrastructure: it damps pressure growth.', legend: 'linear-gradient(90deg,#141d2a,#4a8b6e,#7fe0b0)' },
+};
 
 export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | null; act: Act; leave: () => void }) {
   const [tab, setTab] = useState<Tab>('situation');
@@ -41,6 +46,23 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
   const org = ORG[myOrg];
   const mine = w.orgs[myOrg];
   const isHost = view.hostId === view.you.id;
+  const desktop = useIsDesktop();
+  const wins = useWindows();
+  const [muted, setMutedState] = useState(isMuted());
+  useEffect(() => onMute(setMutedState), []);
+  const [shake, setShake] = useState(0);
+  useGameSounds(view, setShake);
+  useEffect(() => { if (!shake) return; const t = setTimeout(() => setShake(0), 800); return () => clearTimeout(t); }, [shake]);
+  /** Open a section: a floating window on desktop, the bottom sheet on phones. */
+  const openSection = useCallback((t: Tab) => {
+    if (t === 'situation') { setTab('situation'); setShowRight(true); return; }
+    if (desktop) wins.show(t as Win);
+    else { setTab(t); setShowRight(true); }
+  }, [desktop, wins]);
+  const toggleSection = useCallback((w: Win) => {
+    if (desktop) wins.toggle(w);
+    else { setTab((cur) => (cur === w && showRight ? 'situation' : w)); setShowRight((v) => !(v && tab === w)); }
+  }, [desktop, wins, showRight, tab]);
 
   // Deploy mode: a team is picked, the next map click sends it.
   const select = useCallback((s: Selection) => {
@@ -52,6 +74,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
     }
     setSelection(s); setTab('situation'); setShowRight(true);
   }, [deploy, act]);
+  const jump = useCallback((region: string) => { focusRegionRef.current(region); setShowRight(true); }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest('input,textarea,select')) return;
@@ -66,6 +89,8 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
     setFocus((f) => ({ region: id, n: (f?.n ?? 0) + 1 }));
     setTab('situation');
   }, []);
+  const focusRegionRef = useRef(focusRegion);
+  focusRegionRef.current = focusRegion;
 
   // Banner when a cycle ends, a ceasefire starts or ends, or the match finishes.
   const lastPhase = useRef(view.phase);
@@ -102,7 +127,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
   }, [view.round, view.phase, view.standing]);
   const controls = useMemo(() => ({
     selection,
-    setTab: (t: Tab) => { setTab(t); setShowRight(true); },
+    setTab: (t: Tab) => openSection(t),
     setLayer,
     focusRegion: (id: string) => { focusRegion(id); setShowRight(true); },
     selectCountry: (id: string) => {
@@ -110,10 +135,27 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
       if (region) setFocus((f) => ({ region, n: (f?.n ?? 0) + 1 }));
       select({ type: 'country', id });
     },
-  }), [selection, focusRegion, select]);
+  }), [selection, focusRegion, select, openSection]);
 
   const incoming = (view.treaties ?? []).filter((t) => t.status === 'proposed' && t.parties[1] === myOrg).length;
-  useEffect(() => { if (tab === 'diplomacy') setSeenTreaties(incoming); }, [tab, incoming]);
+  const diplomacyOpen = tab === 'diplomacy' || wins.open.includes('diplomacy');
+  useEffect(() => { if (diplomacyOpen) setSeenTreaties(incoming); }, [diplomacyOpen, incoming]);
+  const idle = view.phase === 'live' && !view.paused && view.you.cp >= view.you.cpMax - 0.05 && !view.you.running;
+  const isNet = org?.kind === 'network';
+  const evolvable = isNet && (w.outbreak.strains[myOrg]?.ep ?? 0) >= 4;
+  const badges: Partial<Record<Win, number | boolean>> = {
+    diplomacy: incoming > seenTreaties ? incoming : 0,
+    operations: idle,
+    outbreak: evolvable,
+  };
+  const renderSection = (t: Tab) => (
+    t === 'outbreak' ? <OutbreakPanel view={view} act={act} focusRegion={(id) => focusRegion(id)} />
+      : t === 'diplomacy' ? <DiplomacyPanel view={view} act={act} />
+        : t === 'intelligence' ? <IntelligencePanel view={view} focusRegion={focusRegion} />
+          : t === 'operations' ? <OperationsPanel view={view} act={act} />
+            : t === 'objectives' ? <ObjectivesPanel view={view} />
+              : <SituationPanel view={view} selection={selection} act={act} onSelect={select} focusRegion={focusRegion} />
+  );
 
   const ownRegions = Object.values(w.regions).filter((r) => r.controller === myOrg);
   const ownCells = Object.values(w.regions).filter((r) => (r.cells?.[myOrg] ?? 0) > 0);
@@ -124,14 +166,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
       <header className="topbar">
         <button className="icon-btn only-mobile" onClick={() => setShowLeft((v) => !v)} aria-label="Organisation panel"><Icon name="menu" /></button>
         <div className="brand compact"><div className="brandmark"><Icon name="globe" /></div><b>GLOBAL <span>CRISIS</span></b></div>
-        <nav className="tabs" aria-label="Command sections">
-          {TABS.map((t) => (
-            <button key={t.id} title={t.label} data-guide={`tab-${t.id}`} className={tab === t.id ? 'active' : ''} onClick={() => { setTab(t.id); setShowRight(true); }}>
-              <Icon name={t.icon} /> <span>{t.label}</span>
-              {t.id === 'diplomacy' && incoming > seenTreaties && <i className="badge">{incoming}</i>}
-            </button>
-          ))}
-        </nav>
+        {!desktop && <Dock open={showRight ? [tab as Win] : []} onToggle={toggleSection} badges={badges} />}
         <div className="top-status">
           <CycleClock view={view} />
           <span className="pill hide-md">Epoch <b>{['I', 'II', 'III', 'IV'][view.epoch - 1]}</b> · {view.epochName}</span>
@@ -147,6 +182,9 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
           })}
           <span className="pill hide-md"><Icon name="users" /> {view.players.filter((p) => !p.isAI && p.connected).length}/{view.players.filter((p) => !p.isAI).length}</span>
         </div>
+        <button className="icon-btn" onClick={() => { setMuted(!muted); if (muted) setTimeout(() => sfx('click'), 30); }} aria-label={muted ? 'Sound on' : 'Mute'} title={muted ? 'Sound is off' : 'Sound is on'}>
+          <Icon name={muted ? 'mute' : 'sound'} />
+        </button>
         <button className={`guide-toggle ${guideOn ? 'on' : ''}`} data-guide="guide-toggle"
           onClick={() => { guide.update({ enabled: !guideOn, tour: !guideOn ? true : guide.state.tour }); }}
           title={guideOn ? 'Guidance is on: briefing, first steps, recommended moves and advisor tips. Click to turn off.' : 'Guidance is off. Click to turn it back on.'}>
@@ -219,35 +257,47 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
           </section>
         </aside>
 
-        <main className="map-column">
+        <main className={`map-column ${shake ? 'shake' : ''}`}>
           <WorldMap geo={geo} view={view} layer={layer} selection={selection} onSelect={select} focus={focus}
             deploy={deploy} onTeam={(t) => { if (t.mine && view.phase === 'live') setDeploy((d) => (d?.id === t.id ? null : t)); else focusRegion(t.region); }} />
           <FlashpointStack view={view} onGo={(id) => { focusRegion(id); setShowRight(true); }} />
           {deploy && <div className="deploy-hint"><b className="team-glyph" style={{ background: org?.color }}>{teamGlyph(deploy)}</b>
             Click a region to send your {deploy.label.toLowerCase()} · <button className="ghost small" onClick={() => setDeploy(null)}>Cancel (Esc)</button></div>}
           {view.paused && <div className="paused-veil"><b>Paused</b><span>{view.clock?.pausedBy === 'away' ? 'Every delegate is away.' : isHost ? 'Press Resume or Space to continue.' : 'The host paused the match.'}</span></div>}
-          <Ticker events={events} />
+          <HeadlineBar events={events} onJump={jump} />
+          {desktop && <Dock open={wins.open} onToggle={toggleSection} badges={badges} />}
+          {desktop && wins.open.map((id, i) => {
+            const def = WINDOWS.find((x) => x.id === id)!;
+            return (
+              <FloatWindow key={id} id={id} title={def.label === 'Intel' ? 'Intelligence' : def.label} icon={def.icon}
+                index={WINDOWS.indexOf(def)} z={i} onClose={() => wins.close(id)} onFront={() => wins.front(id)}>
+                {renderSection(id)}
+              </FloatWindow>
+            );
+          })}
+          <WorldEventCard view={view} act={act} onJump={jump} />
           {banner && <div className="round-banner" key={banner.round}><b>{banner.text}</b><span>{banner.sub}</span></div>}
           <div className="guide-column">
             {recap && <RoundRecap view={view} prev={recap} onClose={() => setRecap(null)} />}
             <GuidePanel view={view} controls={controls} secondsLeft={cycleLeft(view)} guide={guide} act={act} />
           </div>
           <div className="layer-bar" data-guide="layers" role="toolbar" aria-label="Map layers">
-            <Icon name="layers" />
-            {LAYERS.map((l) => (
-              <button key={l.id} className={layer === l.id ? 'active' : ''} onClick={() => setLayer(l.id)}>{l.label}</button>
-            ))}
+            {LAYERS.map((l) => {
+              const info = LAYER_INFO[l.id];
+              return (
+                <button key={l.id} className={`layer-btn ${layer === l.id ? 'active' : ''}`} onClick={() => { sfx('click'); setLayer(l.id); }} aria-label={l.label}>
+                  <Icon name={info?.icon ?? 'layers'} />
+                  <span className="layer-name">{l.label}</span>
+                  <span className="layer-tip" role="tooltip"><b>{l.label}</b>{info?.text}<i style={{ background: info?.legend }} /></span>
+                </button>
+              );
+            })}
           </div>
         </main>
 
         <aside className={`right-panel ${showRight ? 'open' : ''}`}>
           <button className="sheet-close only-mobile" onClick={() => setShowRight(false)} aria-label="Close panel"><Icon name="x" /></button>
-          {tab === 'situation' && <SituationPanel view={view} selection={selection} act={act} onSelect={select} focusRegion={focusRegion} />}
-          {tab === 'outbreak' && <OutbreakPanel view={view} act={act} focusRegion={focusRegion} />}
-          {tab === 'diplomacy' && <DiplomacyPanel view={view} act={act} />}
-          {tab === 'intelligence' && <IntelligencePanel view={view} focusRegion={focusRegion} />}
-          {tab === 'operations' && <OperationsPanel view={view} act={act} />}
-          {tab === 'objectives' && <ObjectivesPanel view={view} />}
+          {renderSection(desktop ? 'situation' : tab)}
         </aside>
       </div>
 
@@ -286,23 +336,6 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
 export const regionLabel = (id: string | null | undefined) => (id ? REGION[id]?.name ?? id : '—');
 export const countryLabel = (id: string) => COUNTRY[id]?.name ?? id;
 export { orgColor };
-
-/** Scrolling headline ticker for major, outbreak and global events. */
-function Ticker({ events }: { events: { text: string; kind: string; round: number; at: number }[] }) {
-  const items = events.filter((e) => ['major', 'outbreak', 'global', 'epoch', 'flashpoint'].includes(e.kind)).slice(-6).reverse();
-  if (!items.length) return null;
-  const text = items.map((e) => `C${e.round} · ${e.text}`);
-  return (
-    <div className="ticker" aria-label="Latest headlines">
-      <span className="ticker-tag">LIVE</span>
-      <div className="ticker-window">
-        <div className="ticker-track" key={items[0].at}>
-          {[...text, ...text].map((t, i) => <span key={i}>{t}</span>)}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 /** Cycle number, phase and countdown with a draining bar. */
 function CycleClock({ view }: { view: View }) {
@@ -383,7 +416,7 @@ function FlashpointStack({ view, onGo }: { view: View; onGo: (region: string) =>
             <Icon name="bolt" />
             <span>
               <b>{f.title}</b>
-              <small>{f.status === 'resolved' ? `Answered by ${f.resolvedBy}` : f.status === 'expired' ? 'Nobody answered' : isNet ? 'Alliances race to respond' : `Send ${f.team} team or ${ACTION_DEFS[f.action]?.label.toLowerCase()}`}</small>
+              <small>{f.status === 'resolved' ? `Answered by ${f.resolvedBy}` : f.status === 'expired' ? 'Nobody answered' : isNet ? 'Alliances race to respond' : `Send ${f.team} or rapid response team, or ${ACTION_DEFS[f.action]?.label.toLowerCase()}`}</small>
             </span>
             {f.status === 'open' && <em>{left}s</em>}
             {f.status === 'open' && <i className="flash-bar" style={{ width: `${frac * 100}%` }} />}
@@ -392,4 +425,28 @@ function FlashpointStack({ view, onGo }: { view: View; onGo: (region: string) =>
       })}
     </div>
   );
+}
+
+/** Sounds and screen shake driven by what changes between views. */
+function useGameSounds(view: View, setShake: (n: number) => void) {
+  const prev = useRef<View | null>(null);
+  useEffect(() => {
+    const p = prev.current;
+    prev.current = view;
+    if (!p || !view.world) return;
+    if (view.phase === 'finished' && p.phase !== 'finished') { sfx(view.outcome?.winner === view.you.org ? 'win' : 'fail'); return; }
+    if (view.round !== p.round || (view.phase !== p.phase && (view.phase === 'ceasefire' || p.phase === 'ceasefire'))) sfx('cycle');
+    const before = new Map((p.ops ?? []).map((o) => [o.id, o]));
+    for (const o of view.ops ?? []) {
+      if (o.playerId !== view.you.id) continue;
+      const b = before.get(o.id);
+      if (!b && !o.done) sfx('start');
+      if (o.done && b && !b.done && !o.cancelled) sfx('land');
+    }
+    const fps = new Set((p.flashpoints ?? []).map((f) => f.id));
+    if ((view.flashpoints ?? []).some((f) => !fps.has(f.id) && f.status === 'open')) sfx('alarm');
+    const evs = new Set((p.worldEvents ?? []).map((e) => e.id));
+    const fresh = (view.worldEvents ?? []).find((e) => !evs.has(e.id));
+    if (fresh && ['blast', 'coup', 'crash', 'flare'].includes(fresh.art)) setShake(Date.now());
+  }, [view, setShake]);
 }

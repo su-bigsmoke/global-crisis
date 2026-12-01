@@ -13,6 +13,7 @@ type Fx =
   | { kind: 'flight'; ax: number; ay: number; bx: number; by: number; color: string; t0: number; dur: number }
   | { kind: 'label'; x: number; y: number; text: string; color: string; t0: number; dur: number }
   | { kind: 'sparks'; x: number; y: number; color: string; t0: number; dur: number; n: number; speed: number; seed: number }
+  | { kind: 'screen'; color: string; t0: number; dur: number }
   | { kind: 'streak'; ax: number; ay: number; bx: number; by: number; color: string; t0: number; dur: number; n: number };
 
 const COLORS = STRAIN_COLORS as Record<string, string>;
@@ -150,6 +151,37 @@ export function MapFx({ view, vb, enabled }: { view: View | null; vb: Box; enabl
         fx.current.push({ kind: 'label', x: c[0], y: c[1] - 26, text: 'UNANSWERED', color: '#ff7a7a', t0: now, dur: 2600 });
       }
     }
+    // World events: a set piece on the map.
+    const prevWe = new Set((p.worldEvents ?? []).map((e) => e.id));
+    for (const e of v.worldEvents ?? []) {
+      if (prevWe.has(e.id)) continue;
+      const c = e.country ? COUNTRY[e.country]?.label : e.region ? REGION_CENTROIDS[e.region] : null;
+      const burst = (color: string, n = 3, size = 120) => {
+        if (!c) return;
+        for (let i = 0; i < n; i++) fx.current.push({ kind: 'ripple', x: c[0], y: c[1], color, t0: now + i * 260, dur: 2200, size: size - i * 25 });
+      };
+      if (e.art === 'blast') {
+        fx.current.push({ kind: 'screen', color: '#ff6a3c', t0: now, dur: 700 });
+        burst('#ff5a3c', 4, 160);
+        if (c) for (let i = 0; i < 3; i++) fx.current.push({ kind: 'sparks', x: c[0], y: c[1], color: ['#ffd23c', '#ff5a3c', '#fff'][i], t0: now + i * 120, dur: 1800, n: 30, speed: 70 + i * 20, seed: Math.random() * 1000 });
+      } else if (e.art === 'festival') {
+        if (c) ['#ff5ad1', '#5ae0ff', '#ffe45a', '#7dff8a', '#b36bff'].forEach((col, i) => {
+          fx.current.push({ kind: 'sparks', x: c[0], y: c[1], color: col, t0: now + i * 350, dur: 1600, n: 18, speed: 50, seed: Math.random() * 1000 });
+          fx.current.push({ kind: 'ripple', x: c[0], y: c[1], color: col, t0: now + i * 350, dur: 1600, size: 70 });
+        });
+      } else if (e.art === 'coup') {
+        fx.current.push({ kind: 'screen', color: '#7a3cff', t0: now, dur: 900 });
+        burst('#b36bff', 5, 140);
+      } else if (e.art === 'flare') {
+        fx.current.push({ kind: 'screen', color: '#fff3c0', t0: now, dur: 1600 });
+      } else if (e.art === 'crash') {
+        fx.current.push({ kind: 'screen', color: '#ff3355', t0: now, dur: 1200 });
+      } else {
+        burst(e.art === 'migration' ? '#ff9a5a' : e.art === 'rumour' ? '#5ae0b8' : '#9fc4ff', 3, 110);
+        if (!c) fx.current.push({ kind: 'screen', color: '#6fb3ff', t0: now, dur: 900 });
+      }
+      if (c) fx.current.push({ kind: 'label', x: c[0], y: c[1] - 30, text: e.title.toUpperCase(), color: '#fff', t0: now + 200, dur: 3400 });
+    }
     // Teams arriving.
     const prevTeams = new Map((p.teams ?? []).map((t) => [t.id, t]));
     for (const t of v.teams ?? []) {
@@ -279,6 +311,10 @@ export function MapFx({ view, vb, enabled }: { view: View | null; vb: Box; enabl
           ctx.beginPath();
           ctx.arc(X(x), Y(y), 2.6, 0, Math.PI * 2);
           ctx.fill();
+        } else if (e.kind === 'screen') {
+          ctx.globalAlpha = 0.38 * (1 - t) * (t < 0.08 ? t / 0.08 : 1);
+          ctx.fillStyle = e.color;
+          ctx.fillRect(0, 0, rect.width, rect.height);
         } else if (e.kind === 'sparks') {
           ctx.fillStyle = e.color;
           for (let i = 0; i < e.n; i++) {

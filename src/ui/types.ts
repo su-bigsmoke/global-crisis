@@ -49,7 +49,17 @@ export interface Flashpoint {
   createdAt: number; expiresAt: number; status: 'open' | 'resolved' | 'expired'; resolvedBy: OrgId | null; resolvedAt?: number;
 }
 export interface Suggestion { action: string; target: string | null; why: string; label: string; ap: number; team?: string; eta?: number }
-export interface GameEvent { round: number; text: string; to: OrgId[] | null; kind: string; at: number }
+export interface GameEvent {
+  round: number; text: string; to: OrgId[] | null; kind: string; at: number;
+  headline?: string; region?: string | null; country?: string | null; breaking?: boolean;
+}
+export interface WorldEvent {
+  id: string; def: string; art: string; decider: 'none' | 'controller' | 'leader' | 'vote'; org: OrgId | null;
+  region: string | null; country: string | null; title: string; headline: string; text: string;
+  options: { id: string; label: string; hint?: string }[]; createdAt: number; endsAt: number;
+  status: 'open' | 'resolved'; choice: string | null; outcome: string | null; resolvedAt: number | null;
+  canDecide: boolean; myVote: string | null; tally: Record<string, number> | null; voters: number | null;
+}
 export interface Message { id: string; channel: string; from: string; name: string; org: OrgId | null; text: string; round: number; at: number }
 
 export interface Outcome {
@@ -79,6 +89,7 @@ export interface View {
   ops?: Order[];
   teams?: Team[];
   flashpoints?: Flashpoint[];
+  worldEvents?: WorldEvent[];
   treaties?: Treaty[];
   events?: GameEvent[];
   reports?: { round: number; text: string }[];

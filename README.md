@@ -1,4 +1,4 @@
-# GLOBAL CRISIS — v0.4.0
+# GLOBAL CRISIS — v0.5.0
 
 A browser-based, real-time multiplayer geopolitical strategy and social-deduction game played on an accurate map of Earth. Four fictional alliances and two fictional transnational networks compete over 22 real-world strategic regions through diplomacy, secret treaties and double agents, while each network spreads and evolves its own invented strain and the alliances race to detect, quarantine and cure it.
 
@@ -8,6 +8,8 @@ All organisations, factions and threat mechanics are fictional and abstract.
 - Regions, country classification, alliance membership, data source and licence: [`docs/GEOGRAPHY.md`](docs/GEOGRAPHY.md)
 
 ## What is in this version
+
+New in 0.5 — immersion, from the first playtest. A breaking-news bar with tabloid headlines that interrupts for big stories (click to jump the map there); fictional world events as set pieces with a full-screen card, map effects, screen shake and a decision or a summit vote; synthesised sound effects with a mute button; a labelled command dock with unread badges that opens draggable floating windows instead of hidden tabs (keys 1–5); a layer switcher with icons and hover explanations; more to do: command points cap 6 and refill every 45 s, three operations at once, a rapid response team for alliances and a third agent for networks.
 
 New in 0.4 — real time. No more turns: command points refill continuously, operations take 10–45 seconds and visibly fill up on the map before they land (two at a time, cancellable), field teams (intelligence, medical, stabilisation; agents for networks) travel border to border and work wherever they stand, flashpoints pop up with 60-second countdowns for alliances to race to, 150-second cycles (or 90-second Blitz) pay income and move the world on, ceasefires freeze everything for 60 seconds of diplomacy, and the host can pause. The map gained moving team tokens with marching trails, deploy-by-click with a route and travel-time preview, operation progress rings with radar sweeps and pulses, supply streaks from home regions, landing bursts and labels, flashpoint countdown rings and alarms, and a live cycle clock.
 
@@ -35,7 +37,7 @@ Requires Node.js 20+ (22 recommended).
 ```bash
 npm install
 npm run dev        # Vite on :5173 (proxies Socket.IO) + server on :3000
-npm test           # 52 tests including a scripted real-time match
+npm test           # 58 tests including a scripted real-time match
 npm run build && npm start   # production-like on http://localhost:3000
 ```
 
