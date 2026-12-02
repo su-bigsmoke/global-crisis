@@ -4,6 +4,7 @@ import { memo } from 'react';
 import type { Flashpoint, Order, Team, View } from '../types';
 import { COUNTRY, REGION_CENTROIDS, orgColor } from '../data';
 import { gameNow, opProgress, teamPosition, useNow } from '../clock';
+import { MapEmblem, nick } from '../Factions';
 import { ACTION_DEFS, actionRegion, pathBetween, teamGlyph, travelSeconds } from '../live';
 
 type Pt = [number, number];
@@ -91,8 +92,7 @@ export const LiveLayer = memo(function LiveLayer({ view, px, deploy, hover, onTe
           if (!c) return null;
           const y = c[1] - 24 * px;
           const color = r.puppet ? orgColor(r.puppet) : r.controller ? orgColor(r.controller) : '#8da2bd';
-          const w = 30 * px;
-          const ms = missionRegions.get(r.id);
+                    const ms = missionRegions.get(r.id);
           return (
             <g key={r.id}>
               {ms && (
@@ -101,8 +101,17 @@ export const LiveLayer = memo(function LiveLayer({ view, px, deploy, hover, onTe
                   <text x={c[0]} y={c[1] + 48 * px} fontSize={10 * px} textAnchor="middle" className="map-label strong" fill={ms.met ? '#8ff0c8' : '#ffd98a'}>MISSION +{ms.points}</text>
                 </g>
               )}
-              <rect x={c[0] - w / 2} y={y - 8 * px} width={w} height={14 * px} rx={7 * px} fill="rgba(7,12,20,0.82)" stroke={color} strokeWidth={1.1 * px} />
-              <text x={c[0]} y={y + 2.6 * px} fontSize={9.5 * px} textAnchor="middle" fill={color} fontWeight={800}>{r.puppet ? '♛' : '★'}{r.value}</text>
+              {(() => {
+                const holder = r.puppet ?? r.controller;
+                const bw = (holder ? 40 : 30) * px;
+                return (
+                  <g>
+                    <rect x={c[0] - bw / 2} y={y - 8.5 * px} width={bw} height={17 * px} rx={8.5 * px} fill="rgba(7,12,20,0.86)" stroke={color} strokeWidth={1.2 * px} />
+                    {holder && <MapEmblem org={holder} x={c[0] - bw / 2 + 8.5 * px} y={y} r={7 * px} />}
+                    <text x={c[0] + (holder ? 6 * px : 0)} y={y + 3.3 * px} fontSize={10 * px} textAnchor="middle" fill={color} fontWeight={800}>{r.puppet ? '♛' : '★'}{r.value}</text>
+                  </g>
+                );
+              })()}
             </g>
           );
         })}
@@ -155,7 +164,7 @@ export const LiveLayer = memo(function LiveLayer({ view, px, deploy, hover, onTe
               <path d={`M${c[0]} ${c[1] - s * 0.85} L${c[0] + s * 0.8} ${c[1] + s * 0.6} L${c[0] - s * 0.8} ${c[1] + s * 0.6} Z`} fill={color} stroke="#0b1320" strokeWidth={px} />
               <text x={c[0]} y={c[1] + s * 0.42} fontSize={11 * px} textAnchor="middle" fill="#0b1320" fontWeight={900}>!</text>
               {open && <text x={c[0]} y={c[1] - s * 1.55} fontSize={10.5 * px} textAnchor="middle" className="map-label strong">{left}s</text>}
-              {f.status === 'resolved' && <text x={c[0]} y={c[1] - s * 1.5} fontSize={10.5 * px} textAnchor="middle" className="map-label strong">{f.resolvedBy} ✓</text>}
+              {f.status === 'resolved' && <text x={c[0]} y={c[1] - s * 1.5} fontSize={10.5 * px} textAnchor="middle" className="map-label strong">{nick(f.resolvedBy)} ✓</text>}
             </g>
           );
         })}

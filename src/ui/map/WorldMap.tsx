@@ -5,6 +5,7 @@ import membership from '../../../shared/membership.json';
 import { Icon } from '../Icons';
 import { MapFx } from './MapFx';
 import { LiveLayer } from './LiveLayer';
+import { Emblem, nick } from '../Factions';
 import { STRAIN_COLORS } from '../../../shared/rules.js';
 
 const STRAIN_COLOR = STRAIN_COLORS as Record<string, string>;
@@ -433,7 +434,7 @@ export function WorldMap({ geo, view, layer, selection, onSelect, focus, deploy 
         <button onClick={() => zoomAt(1.4)} aria-label="Zoom out"><Icon name="minus" /></button>
         <button onClick={() => setVb(full)} aria-label="Reset view"><Icon name="reset" /></button>
       </div>
-      <Legend layer={layer} hasWorld={!!w} names={Object.fromEntries((w ? w.outbreak.columns : []).map((n) => [n, w!.outbreak.strains[n].hidden ? `Unknown ${n} strain` : `${w!.outbreak.strains[n].name} (${n})`]))} />
+      <Legend layer={layer} hasWorld={!!w} names={Object.fromEntries((w ? w.outbreak.columns : []).map((n) => [n, w!.outbreak.strains[n].hidden ? `Unknown ${nick(n)} strain` : `${w!.outbreak.strains[n].name} (${nick(n)})`]))} />
     </div>
   );
 }
@@ -441,6 +442,9 @@ export function WorldMap({ geo, view, layer, selection, onSelect, focus, deploy 
 const Legend = memo(function Legend({ layer, hasWorld, names }: { layer: Layer; hasWorld: boolean; names: Record<string, string> }) {
   const sw = (bg: string, label: string, extra?: string) => (
     <span className="legend-item" key={label}><i style={{ background: bg }} className={extra} />{label}</span>
+  );
+  const fac = (o: string, suffix = '') => (
+    <span className="legend-item faction" key={o + suffix}><Emblem org={o} size={14} />{nick(o)}{suffix}</span>
   );
   let items: JSX.Element[] = [];
   let title = LAYERS.find((l) => l.id === layer)?.label ?? '';
@@ -450,21 +454,21 @@ const Legend = memo(function Legend({ layer, hasWorld, names }: { layer: Layer; 
       sw('radial-gradient(circle,#ff7a7a,transparent 70%)', 'Hotspot')];
     title += ' — strains you know about';
   } else if (layer === 'political' || layer === 'diplomacy') {
-    items = [...ALLIANCES.map((a) => sw(ORG[a].color, a)), sw(NEUTRAL, 'Neutral'), sw('repeating-linear-gradient(45deg,#4f8df7 0 4px,#d5a33b 4px 8px)', 'Contested'), sw(NONPLAYABLE, 'Disputed / dependency')];
+    items = [...ALLIANCES.map((a) => fac(a)), sw(NEUTRAL, 'Neutral'), sw('repeating-linear-gradient(45deg,#4f8df7 0 4px,#d5a33b 4px 8px)', 'Contested'), sw(NONPLAYABLE, 'Disputed / dependency')];
     if (layer === 'diplomacy') {
       items.push(sw('#e3c26b', 'Accord', 'line'), sw('#9aa7b6', 'Non-aggression', 'line'), sw('#6fa8ff', 'Intel sharing', 'line'),
         sw('#6cc59a', 'Resources', 'line'), sw('#b48cf0', 'Joint operation', 'line'), sw('#e2525c', 'Hostile', 'line dashed'));
     }
     if (!hasWorld) title += ' — starting alignment';
   } else if (layer === 'regions') {
-    items = [...ALLIANCES.map((a) => sw(ORG[a].color, `${a} controls`)), sw(NEUTRAL, 'Uncontrolled'), sw('repeating-linear-gradient(45deg,#4f8df7 0 4px,#22a58b 4px 8px)', 'Contested'),
+    items = [...ALLIANCES.map((a) => fac(a)), sw(NEUTRAL, 'Uncontrolled'), sw('repeating-linear-gradient(45deg,#4f8df7 0 4px,#22a58b 4px 8px)', 'Contested'),
       sw('repeating-linear-gradient(-45deg,#ff6b6b 0 2px,transparent 2px 6px)', 'Collapsed')];
   } else if (layer === 'trade') {
     items = [sw('#e3c26b', 'Sea route', 'line'), sw('#9cc0e0', 'Land corridor', 'line dashed'), sw('#33475d', 'Region on a route')];
   } else if (layer === 'threat') {
     items = [sw('linear-gradient(90deg,#24303d,#e2525c)', 'Abstract pressure 0 → 100', 'wide'), sw('repeating-linear-gradient(-45deg,#ff6b6b 0 2px,transparent 2px 6px)', 'Collapsed')];
   } else if (layer === 'intel') {
-    items = [sw('linear-gradient(90deg,#202a36,#4f8df7)', 'Your coverage 0 → 100', 'wide'), sw(ORG.FTM.color, 'FTM cells'), sw(ORG.PLF.color, 'PLF cells')];
+    items = [sw('linear-gradient(90deg,#202a36,#4f8df7)', 'Your coverage 0 → 100', 'wide'), fac('FTM', ' cells'), fac('PLF', ' cells')];
   } else if (layer === 'infra') {
     items = [sw('linear-gradient(90deg,#202a36,#58b8c8)', 'Infrastructure 0 → 100', 'wide')];
   }

@@ -1,3 +1,4 @@
+import { Emblem, nick } from './Factions';
 import { useState } from 'react';
 import type { Act } from './App';
 import type { Selection, View, WorldGeo } from './types';
@@ -35,7 +36,7 @@ export function Lobby({ view, geo, act, leave }: { view: View; geo: WorldGeo | n
               return (
                 <button key={o.id} className={`org-card ${myChoice === o.id ? 'chosen' : ''}`} style={{ ['--c' as string]: o.color }}
                   onClick={() => act('chooseOrg', { org: myChoice === o.id ? null : o.id })}>
-                  <span className="org-card-head"><i style={{ background: o.color }} /><b>{o.short}</b><small>{o.kind === 'network' ? 'Network' : 'Alliance'}</small></span>
+                  <span className="org-card-head"><Emblem org={o.id} size={30} /><b>{nick(o.id)}</b><small>{o.kind === 'network' ? 'Network' : 'Alliance'}</small></span>
                   <span className="org-card-name">{o.name}</span>
                   <span className="org-card-text">{o.tagline}</span>
                   <span className="org-card-bonus">{o.bonus.effect}</span>

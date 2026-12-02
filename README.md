@@ -1,4 +1,4 @@
-# GLOBAL CRISIS — v0.6.0
+# GLOBAL CRISIS — v0.6.1
 
 A browser-based, real-time multiplayer geopolitical strategy and social-deduction game played on an accurate map of Earth. Four fictional alliances and two fictional transnational networks compete over 22 real-world strategic regions through diplomacy, secret treaties and double agents, while each network spreads and evolves its own invented strain and the alliances race to detect, quarantine and cure it.
 
@@ -8,6 +8,8 @@ All organisations, factions and threat mechanics are fictional and abstract.
 - Regions, country classification, alliance membership, data source and licence: [`docs/GEOGRAPHY.md`](docs/GEOGRAPHY.md)
 
 ## What is in this version
+
+New in 0.6.1 — factions you can recognise: every alliance and network has an emblem and a readable name (Atlantic Treaty, Eastern Accord, Southern Compact, Eurasian Council, Free Territories, Liberation Front) everywhere the game used to show three-letter codes: tags, tables, map badges, legend, lobby, chat and headlines. The standings list shows emblem, name, leader and score, and a new Factions window (key 6) has a card per faction: leader and temperament, relation to you, reputation, regions held, edge and public goal.
 
 New in 0.6 — strategy and small games, from the second playtest. Networks keep playing after a cure: the cure rolls out region by region, networks fight it with disinformation, engineer one variant, or take over unstable regions as puppet regimes (a second way to win). Strategy is visible: region values as stars on the map, two missions per cycle with map markers, a live score race, floating score changes and a per-cycle breakdown, and a "How you win" briefing. Small games and solo: an 8-cycle skirmish mode, a one-click solo game, three difficulty levels, and AI rivals with named leaders and temperaments who chat, bargain, taunt, betray and gang up on the leader.
 

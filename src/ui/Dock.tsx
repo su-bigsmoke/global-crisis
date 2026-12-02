@@ -4,13 +4,14 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { Icon } from './Icons';
 import { sfx } from './sound';
 
-export type Win = 'outbreak' | 'diplomacy' | 'intelligence' | 'operations' | 'objectives';
+export type Win = 'outbreak' | 'diplomacy' | 'intelligence' | 'operations' | 'objectives' | 'factions';
 export const WINDOWS: { id: Win; label: string; icon: string; key: string }[] = [
   { id: 'operations', label: 'Operations', icon: 'target', key: '1' },
   { id: 'outbreak', label: 'Outbreak', icon: 'pulse', key: '2' },
   { id: 'diplomacy', label: 'Diplomacy', icon: 'handshake', key: '3' },
   { id: 'intelligence', label: 'Intel', icon: 'eye', key: '4' },
   { id: 'objectives', label: 'Objectives', icon: 'flag', key: '5' },
+  { id: 'factions', label: 'Factions', icon: 'users', key: '6' },
 ];
 
 export function useIsDesktop() {

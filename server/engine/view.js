@@ -29,7 +29,7 @@ export const pairChannel = (a, b) => `pair:${[a, b].sort().join('|')}`;
 
 function publicPlayer(p, match) {
   return {
-    id: p.id, name: p.name, org: p.org, role: p.role, isAI: !!p.isAI, connected: !!p.connected,
+    id: p.id, name: p.name, org: p.org, role: p.role, isAI: !!p.isAI, connected: !!p.connected, persona: p.persona ?? null,
     ready: !!p.ready, exposed: !!p.exposed, isHost: p.id === match.hostId,
     preferred: match.phase === 'lobby' ? p.preferred ?? null : null,
   };

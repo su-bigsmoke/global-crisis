@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import type { View } from '../types';
 import { COUNTRY, REGION_CENTROIDS, ROUTES, orgColor } from '../data';
 import { actionRegion } from '../live';
+import { NICK } from '../Factions';
 import { STRAIN_COLORS, ACTIONS } from '../../../shared/rules.js';
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -145,7 +146,7 @@ export function MapFx({ view, vb, enabled }: { view: View | null; vb: Box; enabl
         const col = orgColor(f.resolvedBy);
         fx.current.push({ kind: 'ripple', x: c[0], y: c[1], color: col, t0: now, dur: 2000, size: 80 });
         fx.current.push({ kind: 'sparks', x: c[0], y: c[1], color: col, t0: now, dur: 1600, n: 26, speed: 48, seed: Math.random() * 1000 });
-        fx.current.push({ kind: 'label', x: c[0], y: c[1] - 26, text: `${f.resolvedBy} RESPONDED`, color: col, t0: now, dur: 2600 });
+        fx.current.push({ kind: 'label', x: c[0], y: c[1] - 26, text: `${(NICK[f.resolvedBy ?? ''] ?? f.resolvedBy ?? '').toUpperCase()} RESPONDED`, color: col, t0: now, dur: 2600 });
       } else if (before.status === 'open' && f.status === 'expired') {
         fx.current.push({ kind: 'ripple', x: c[0], y: c[1], color: '#ff5a5a', t0: now, dur: 2400, size: 100 });
         fx.current.push({ kind: 'label', x: c[0], y: c[1] - 26, text: 'UNANSWERED', color: '#ff7a7a', t0: now, dur: 2600 });

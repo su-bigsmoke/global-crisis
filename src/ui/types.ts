@@ -3,7 +3,7 @@ export type Phase = 'lobby' | 'live' | 'ceasefire' | 'finished';
 
 export interface PlayerPublic {
   id: string; name: string; org: OrgId | null; role: string | null; isAI: boolean;
-  connected: boolean; ready: boolean; exposed: boolean; isHost: boolean; preferred: OrgId | null;
+  connected: boolean; ready: boolean; exposed: boolean; isHost: boolean; preferred: OrgId | null; persona?: string | null;
 }
 
 export interface Objective { kind: string; text: string; region?: string; country?: string; network?: OrgId }

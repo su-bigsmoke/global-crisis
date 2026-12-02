@@ -7,6 +7,7 @@ import { COUNTRY, ORG, REGION, orgColor } from './data';
 import { Icon } from './Icons';
 import { gameNow, useNow } from './clock';
 import { sfx } from './sound';
+import { nick } from './Factions';
 
 const NEWS_KINDS = ['major', 'outbreak', 'global', 'epoch', 'flashpoint', 'world'];
 const LABEL: Record<string, string> = { major: 'WORLD', outbreak: 'OUTBREAK', global: 'GLOBAL', epoch: 'ERA', flashpoint: 'CRISIS', world: 'EVENT', info: 'WIRE' };
@@ -102,7 +103,7 @@ export function WorldEventCard({ view, act, onJump }: { view: View; act: Act; on
   const left = Math.max(0, Math.ceil((current.endsAt - t) / 1000));
   const total = Math.max(1, current.endsAt - current.createdAt);
   const deciderText = current.decider === 'vote' ? `Every delegation votes · ${Object.values(current.tally ?? {}).reduce((s, x) => s + x, 0)}/${current.voters} voted`
-    : current.decider === 'none' ? 'Breaking news' : `${ORG[current.org!]?.short ?? current.org} decides`;
+    : current.decider === 'none' ? 'Breaking news' : `${nick(current.org)} decides`;
   const chosen = current.options.find((o) => o.id === current.choice);
   return (
     <div className="event-veil" onClick={(e) => { if (e.target === e.currentTarget) setHidden((h) => ({ ...h, [current.id]: true })); }}>
@@ -127,9 +128,9 @@ export function WorldEventCard({ view, act, onJump }: { view: View; act: Act; on
             </div>
           )}
           {current.status === 'open' && !current.canDecide && (
-            <p className="small muted">{current.myVote ? 'Vote cast. Waiting for the others…' : current.decider === 'vote' ? '' : `Waiting for ${current.org} to decide.`}</p>
+            <p className="small muted">{current.myVote ? 'Vote cast. Waiting for the others…' : current.decider === 'vote' ? '' : `Waiting for ${nick(current.org)} to decide.`}</p>
           )}
-          {current.status === 'resolved' && chosen && <p className="event-result"><Icon name="check" /> {current.decider === 'vote' ? 'The summit chose' : `${current.org} chose`}: <b>{chosen.label}</b>{current.outcome ? ` — ${current.outcome}` : ''}</p>}
+          {current.status === 'resolved' && chosen && <p className="event-result"><Icon name="check" /> {current.decider === 'vote' ? 'The summit chose' : `${nick(current.org)} chose`}: <b>{chosen.label}</b>{current.outcome ? ` — ${current.outcome}` : ''}</p>}
           {current.status === 'resolved' && !chosen && current.outcome && <p className="event-result">{current.outcome}</p>}
           <div className="event-actions">
             {current.region && <button className="secondary" onClick={() => { onJump(current.region!); setHidden((h) => ({ ...h, [current.id]: true })); }}><Icon name="target" /> Show on map</button>}

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Act } from './App';
 import type { Order, OrgId, Selection, Treaty, View } from './types';
 import { cpNow, gameNow, nextCpIn, opProgress, opSecondsLeft, teamPosition, useNow } from './clock';
+import { FactionTag, nick } from './Factions';
 import { actionRegion, answers, myTeamIn, opSeconds, targetName, teamGlyph, teamHelp, travelSeconds } from './live';
 import { COUNTRY, ORG, ORGS, REGION, REGIONS, ROUTES, flag, orgColor, regionInfection } from './data';
 import { Icon } from './Icons';
@@ -26,9 +27,7 @@ function Meter({ label, value, tone, hint }: { label: string; value: number; ton
   );
 }
 
-const OrgTag = ({ id, muted }: { id: string | null; muted?: string }) => (id
-  ? <span className="org-tag" style={{ ['--c' as string]: orgColor(id) }}>{id}</span>
-  : <span className="org-tag none">{muted ?? 'None'}</span>);
+const OrgTag = ({ id, muted }: { id: string | null; muted?: string }) => <FactionTag org={id} muted={muted} />;
 
 function fundsCost(view: View, action: string) {
   const d = ACTION_DEFS[action];
@@ -174,7 +173,7 @@ export function TeamDeploy({ view, region, act, compact }: { view: View; region:
   return (
     <div className="actions team-deploy" data-guide="teams">
       <div className="eyebrow">Field teams</div>
-      {here.length > 0 && <p className="small muted">Also here: {here.map((t) => `${t.org} ${t.label.toLowerCase()}`).join(', ')}.</p>}
+      {here.length > 0 && <p className="small muted">Also here: {here.map((t) => `${nick(t.org)} ${t.label.toLowerCase()}`).join(', ')}.</p>}
       {teams.map((t) => {
         const pos = teamPosition(view, t, now);
         const at = !t.dest && t.region === region;
@@ -228,7 +227,7 @@ export function SituationPanel({ view, selection, act, onSelect, focusRegion }: 
             {ranked.map((r) => (
               <tr key={r.id} onClick={() => focusRegion(r.id)} className={r.collapsed ? 'collapsed' : ''}>
                 <td>{REGION[r.id].name}</td>
-                <td>{r.controller ? <OrgTag id={r.controller} /> : r.contested ? <span className="org-tag none">Contested</span> : <OrgTag id={null} muted="—" />}</td>
+                <td>{r.puppet ? <FactionTag org={r.puppet} compact muted="" /> : r.controller ? <FactionTag org={r.controller} compact /> : r.contested ? <span className="org-tag none">Contested</span> : <OrgTag id={null} muted="—" />}</td>
                 <td>{r.stability}</td>
                 <td className={r.pressure >= 60 ? 'bad' : ''}>{r.pressure}</td>
               </tr>
@@ -421,7 +420,7 @@ export function DiplomacyPanel({ view, act }: { view: View; act: Act }) {
         <summary>Propose an agreement</summary>
         <div className="field-row">
           <div className="field"><label>With</label>
-            <select value={to} onChange={(e) => setTo(e.target.value as OrgId)}>{others.map((o) => <option key={o} value={o} title={ORG[o].name}>{o}</option>)}</select></div>
+            <select value={to} onChange={(e) => setTo(e.target.value as OrgId)}>{others.map((o) => <option key={o} value={o} title={ORG[o].name}>{nick(o)}</option>)}</select></div>
           <div className="field"><label>Type</label>
             <select value={kind} onChange={(e) => setKind(e.target.value)}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></div>
         </div>

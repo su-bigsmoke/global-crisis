@@ -12,13 +12,14 @@ import { cpNow, cycleLeft, fmt, gameNow, nextCpIn, opProgress, opSecondsLeft, us
 import { ACTION_DEFS, targetName, teamGlyph } from './live';
 import type { Team } from './types';
 import { HeadlineBar, WorldEventCard } from './News';
-import { CycleWhy, MissionCards, RaceBar, ScorePop } from './Strategy';
+import { CycleWhy, MissionCards, ScorePop } from './Strategy';
+import { Emblem, FactionStandings, FactionsPanel, nick } from './Factions';
 import { Dock, FloatWindow, WINDOWS, useIsDesktop, useWindows, type Win } from './Dock';
 import { isMuted, onMute, setMuted, sfx } from './sound';
 
 const STRAIN_COLOR = STRAIN_COLORS as Record<string, string>;
 
-export type Tab = 'situation' | 'outbreak' | 'diplomacy' | 'intelligence' | 'operations' | 'objectives';
+export type Tab = 'situation' | 'outbreak' | 'diplomacy' | 'intelligence' | 'operations' | 'objectives' | 'factions';
 const LAYER_INFO: Record<string, { icon: string; text: string; legend: string }> = {
   outbreak: { icon: 'pulse', text: 'Where each known strain has spread, with hotspots and quarantines.', legend: 'linear-gradient(90deg,#2a1c22,#c23a4a,#ff6b6b)' },
   political: { icon: 'flag', text: 'Which alliance each country leans to, and contested ground.', legend: 'linear-gradient(90deg,#4f8df7,#e0a23c,#3cc7a8,#c264ff)' },
@@ -75,6 +76,12 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
     }
     setSelection(s); setTab('situation'); setShowRight(true);
   }, [deploy, act]);
+  const [factionFocus, setFactionFocus] = useState<OrgId | null>(null);
+  const openFaction = useCallback((o: OrgId) => {
+    setFactionFocus(o);
+    openSection('factions');
+    setTimeout(() => document.getElementById(`faction-${o}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+  }, [openSection]);
   const jump = useCallback((region: string) => { focusRegionRef.current(region); setShowRight(true); }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -155,6 +162,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
         : t === 'intelligence' ? <IntelligencePanel view={view} focusRegion={focusRegion} />
           : t === 'operations' ? <OperationsPanel view={view} act={act} />
             : t === 'objectives' ? <ObjectivesPanel view={view} />
+            : t === 'factions' ? <FactionsPanel view={view} focus={factionFocus} onFocusRegion={focusRegion} />
               : <SituationPanel view={view} selection={selection} act={act} onSelect={select} focusRegion={focusRegion} />
   );
 
@@ -199,10 +207,12 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
         <aside className={`left-panel ${showLeft ? 'open' : ''}`}>
           <section className="panel org-panel" style={{ borderTopColor: org?.color }}>
             <div className="eyebrow">Your delegation · {view.you.role}</div>
-            <h2 style={{ color: org?.color }}>{org?.short}</h2>
-            <p className="org-name">{org?.name}</p>
+            <div className="org-ident">
+              <Emblem org={myOrg} size={46} ring />
+              <div><h2 style={{ color: org?.color }}>{nick(myOrg)}</h2><p className="org-name">{org?.name}</p></div>
+            </div>
             {view.you.doubleAgent && !view.you.exposed && (
-              <p className="secret-banner"><Icon name="lock" /> Secretly serving <b>{view.you.doubleAgent.network}</b></p>
+              <p className="secret-banner"><Icon name="lock" /> Secretly serving <b>{nick(view.you.doubleAgent.network)}</b></p>
             )}
             {view.you.exposed && <p className="secret-banner bad"><Icon name="alert" /> You have been exposed</p>}
             {mine.emergency && <p className="secret-banner bad"><Icon name="alert" /> Emergency administration</p>}
@@ -222,7 +232,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
             </ul>
           </section>
           <section className="panel strategy-panel">
-            <RaceBar view={view} />
+            <FactionStandings view={view} onOpen={openFaction} />
             <MissionCards view={view} onFocus={(id) => focusRegion(id)} />
             <CycleWhy view={view} />
           </section>
@@ -422,7 +432,7 @@ function FlashpointStack({ view, onGo }: { view: View; onGo: (region: string) =>
             <Icon name="bolt" />
             <span>
               <b>{f.title}</b>
-              <small>{f.status === 'resolved' ? `Answered by ${f.resolvedBy}` : f.status === 'expired' ? 'Nobody answered' : isNet ? 'Alliances race to respond' : `Send ${f.team} or rapid response team, or ${ACTION_DEFS[f.action]?.label.toLowerCase()}`}</small>
+              <small>{f.status === 'resolved' ? `Answered by ${nick(f.resolvedBy)}` : f.status === 'expired' ? 'Nobody answered' : isNet ? 'Alliances race to respond' : `Send ${f.team} or rapid response team, or ${ACTION_DEFS[f.action]?.label.toLowerCase()}`}</small>
             </span>
             {f.status === 'open' && <em>{left}s</em>}
             {f.status === 'open' && <i className="flash-bar" style={{ width: `${frac * 100}%` }} />}
