@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Act } from './App';
 import type { Layer, OrgId, Selection, View, WorldGeo } from './types';
 import { ORG, REGION, COUNTRY, orgColor } from './data';
@@ -38,7 +38,12 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
   const lastRound = useRef(view.round);
   const [selection, setSelection] = useState<Selection>(null);
   const [focus, setFocus] = useState<{ region: string; n: number } | null>(null);
-  const [showLeft, setShowLeft] = useState(false);
+  const [showLeft, setShowLeftRaw] = useState(() => { try { return localStorage.getItem('gc-left') !== '0' && window.matchMedia('(min-width: 961px)').matches; } catch { return false; } });
+  const setShowLeft = (v: boolean | ((x: boolean) => boolean)) => setShowLeftRaw((cur) => {
+    const next = typeof v === 'function' ? v(cur) : v;
+    try { if (window.matchMedia('(min-width: 961px)').matches) localStorage.setItem('gc-left', next ? '1' : '0'); } catch { /* ignore */ }
+    return next;
+  });
   const [showRight, setShowRight] = useState(false);
   const [eventsOpen, setEventsOpen] = useState(false);
   const [seenTreaties, setSeenTreaties] = useState(0);
@@ -173,22 +178,15 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
   return (
     <div className="app-shell" style={{ ['--org' as string]: org?.color }}>
       <header className="topbar">
-        <button className="icon-btn only-mobile" onClick={() => setShowLeft((v) => !v)} aria-label="Organisation panel"><Icon name="menu" /></button>
-        <div className="brand compact"><div className="brandmark"><Icon name="globe" /></div><b>GLOBAL <span>CRISIS</span></b></div>
+        <button className="hud-faction" onClick={() => setShowLeft((v) => !v)} title={`${org?.name} · show or hide the side panel`} aria-label="Faction panel">
+          <Emblem org={myOrg} size={34} ring />
+          <span><b style={{ color: org?.color }}>{nick(myOrg)}</b><small>{view.you.role}{view.you.doubleAgent && !view.you.exposed ? ` · secretly ${nick(view.you.doubleAgent.network)}` : ''}</small></span>
+        </button>
         {!desktop && <Dock open={showRight ? [tab as Win] : []} onToggle={toggleSection} badges={badges} />}
+        <ResourceBar view={view} />
         <div className="top-status">
           <CycleClock view={view} />
-          <span className="pill hide-md">Epoch <b>{['I', 'II', 'III', 'IV'][view.epoch - 1]}</b> · {view.epochName}</span>
-          {view.standing && <span className="pill standing" title="Your organisation's current score and rank">#{view.standing.rank}/{view.standing.of} · {Math.round(view.standing.score)} pts<ScorePop view={view} /></span>}
-          <span className="pill infection" title="World infection (strains you know about)"><i className="pulse-dot" /> {w.crisis.infection}%</span>
-          {w.outbreak.columns.filter((n) => !w.outbreak.strains[n].hidden && w.outbreak.strains[n].detectedRound).map((n) => {
-            const s = w.outbreak.strains[n];
-            return (
-              <span key={n} className="pill cure-pill hide-md" title={`${s.name} cure`}>
-                <i style={{ background: STRAIN_COLOR[n] }} />{s.cured ? 'cured' : <span className="mini-bar"><b style={{ width: `${s.cure}%` }} /></span>}
-              </span>
-            );
-          })}
+          {view.standing && <span className="pill standing" title="Your faction's score and rank">#{view.standing.rank}/{view.standing.of} · {Math.round(view.standing.score)} pts<ScorePop view={view} /></span>}
           <span className="pill hide-md"><Icon name="users" /> {view.players.filter((p) => !p.isAI && p.connected).length}/{view.players.filter((p) => !p.isAI).length}</span>
         </div>
         <button className="icon-btn" onClick={() => { setMuted(!muted); if (muted) setTimeout(() => sfx('click'), 30); }} aria-label={muted ? 'Sound on' : 'Mute'} title={muted ? 'Sound is off' : 'Sound is on'}>
@@ -203,8 +201,10 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
         <button className="icon-btn" onClick={() => { if (confirm('Leave this match? You can rejoin with the same browser while it lasts.')) leave(); }} aria-label="Leave match"><Icon name="settings" /></button>
       </header>
 
-      <div className="main-grid">
+      <div className={`main-grid ${showLeft ? 'left-open' : 'left-closed'} ${showRight ? 'right-open' : 'right-closed'}`}>
         <aside className={`left-panel ${showLeft ? 'open' : ''}`}>
+          <button className="panel-close" onClick={() => setShowLeft(false)} aria-label="Hide side panel" title="Hide (the map gets the space)"><Icon name="x" size={13} /></button>
+          {!desktop && <ResourceBar view={view} />}
           <section className="panel org-panel" style={{ borderTopColor: org?.color }}>
             <div className="eyebrow">Your delegation · {view.you.role}</div>
             <div className="org-ident">
@@ -216,14 +216,6 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
             )}
             {view.you.exposed && <p className="secret-banner bad"><Icon name="alert" /> You have been exposed</p>}
             {mine.emergency && <p className="secret-banner bad"><Icon name="alert" /> Emergency administration</p>}
-            <div className="stat-grid">
-              <div className="span2"><small>Command points</small><CpMeter view={view} /></div>
-              <div><small>Funds</small><b>{mine.funds}</b></div>
-              <div><small>Reputation</small><b>{mine.reputation}</b></div>
-              {org?.kind === 'alliance'
-                ? <div><small>Research</small><b>{mine.research}</b></div>
-                : <div><small>Exposure</small><b>{mine.exposure}</b></div>}
-            </div>
             <div className="eyebrow">Members</div>
             <ul className="members">
               {view.players.filter((p) => p.org === myOrg).map((p) => (
@@ -280,6 +272,8 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
           {deploy && <div className="deploy-hint"><b className="team-glyph" style={{ background: org?.color }}>{teamGlyph(deploy)}</b>
             Click a region to send your {deploy.label.toLowerCase()} · <button className="ghost small" onClick={() => setDeploy(null)}>Cancel (Esc)</button></div>}
           {view.paused && <div className="paused-veil"><b>Paused</b><span>{view.clock?.pausedBy === 'away' ? 'Every delegate is away.' : isHost ? 'Press Resume or Space to continue.' : 'The host paused the match.'}</span></div>}
+          {desktop && !showLeft && <button className="edge-handle left" onClick={() => setShowLeft(true)} title="Show standings, missions and your regions"><Icon name="chevron" size={13} /><span>Standings</span></button>}
+          {desktop && !showRight && <button className="edge-handle right" onClick={() => { setTab('situation'); setShowRight(true); }} title="Show the regions list and details"><span>Regions</span><Icon name="chevron" size={13} /></button>}
           <HeadlineBar events={events} onJump={jump} />
           {desktop && <Dock open={wins.open} onToggle={toggleSection} badges={badges} />}
           {desktop && wins.open.map((id, i) => {
@@ -312,6 +306,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
         </main>
 
         <aside className={`right-panel ${showRight ? 'open' : ''}`}>
+          <button className="panel-close" onClick={() => setShowRight(false)} aria-label="Hide regions panel" title="Hide"><Icon name="x" size={13} /></button>
           <button className="sheet-close only-mobile" onClick={() => setShowRight(false)} aria-label="Close panel"><Icon name="x" /></button>
           {renderSection(desktop ? 'situation' : tab)}
         </aside>
@@ -465,4 +460,42 @@ function useGameSounds(view: View, setShake: (n: number) => void) {
     const fresh = (view.worldEvents ?? []).find((e) => !evs.has(e.id));
     if (fresh && ['blast', 'coup', 'crash', 'flare'].includes(fresh.art)) setShake(Date.now());
   }, [view, setShake]);
+}
+
+/** RTS-style resource bar: command points, funds, reputation or exposure, research or evolution, world state. */
+function ResourceBar({ view }: { view: View }) {
+  const w = view.world!;
+  const me = view.you.org as OrgId;
+  const o = w.orgs[me];
+  const isNet = ORG[me]?.kind === 'network';
+  const ep = isNet ? w.outbreak.strains[me]?.ep ?? 0 : null;
+  const res = (icon: string, value: ReactNode, label: string, cls = '', title = label) => (
+    <span className={`res ${cls}`} title={title}><Icon name={icon} size={15} /><b>{value}</b><small>{label}</small></span>
+  );
+  const crisisCls = w.crisis.index >= 55 ? 'bad' : w.crisis.index <= 32 ? 'good' : 'warn';
+  return (
+    <div className="resource-bar" data-guide="cp">
+      <span className="res cp" title="Command points: spend them on operations; they refill over time"><CpMeter view={view} compact /><small>command</small></span>
+      {res('coin', o.funds ?? 0, 'funds', '', 'Funds: paid when an operation starts; income every cycle')}
+      {isNet
+        ? res('eye', `${o.exposure ?? 0}%`, 'exposure', (o.exposure ?? 0) >= 60 ? 'bad' : '', 'Exposure: how visible your network is. Conceal to lower it')
+        : res('shield', o.reputation, 'reputation', '', 'Reputation: boosts outreach and your score')}
+      {isNet
+        ? res('flask', ep, 'evolution', ep! >= 4 ? 'good' : '', 'Evolution points: spend them in the Outbreak window')
+        : res('flask', o.research ?? 0, 'research', '', 'Research operations completed')}
+      <span className="res-sep" />
+      {res('pulse', `${w.crisis.infection}%`, 'infected', w.crisis.infection >= 20 ? 'bad' : '', 'World infection (strains you know about)')}
+      {res('alert', w.crisis.index, 'crisis', crisisCls, 'Crisis index: 46 or less with the outbreak beaten means the alliances win; 55+ means the crisis wins')}
+      {w.outbreak.columns.filter((n) => !w.outbreak.strains[n].hidden && w.outbreak.strains[n].detectedRound).map((n) => {
+        const s = w.outbreak.strains[n];
+        return (
+          <span key={n} className="res cure" title={`${s.name}: cure ${s.cured ? 'found' : `${Math.round(s.cure ?? 0)}%`}`}>
+            <i style={{ background: STRAIN_COLOR[n] }} />
+            {s.cured ? <b>cured</b> : <span className="mini-bar"><b style={{ width: `${s.cure}%` }} /></span>}
+            <small>cure</small>
+          </span>
+        );
+      })}
+    </div>
+  );
 }

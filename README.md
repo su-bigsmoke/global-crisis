@@ -1,4 +1,4 @@
-# GLOBAL CRISIS — v0.6.2
+# GLOBAL CRISIS — v0.6.3
 
 A browser-based, real-time multiplayer geopolitical strategy and social-deduction game played on an accurate map of Earth. Four fictional alliances and two fictional transnational networks compete over 22 real-world strategic regions through diplomacy, secret treaties and double agents, while each network spreads and evolves its own invented strain and the alliances race to detect, quarantine and cure it.
 
