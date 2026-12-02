@@ -19,6 +19,7 @@ import { createTeams, teamsTick, moveTeam } from './engine/teams.js';
 import { flashpointTick, scheduleNext, answer as answerFlashpoint } from './engine/flashpoints.js';
 import { addEvent } from './engine/events.js';
 import { nameAI, personaTick } from './engine/personas.js';
+import { dealMissions, missionsTick } from './engine/missions.js';
 import { scheduleWorldEvent, worldEventsTick, decide as decideWorldEvent } from './engine/worldevents.js';
 import { channelAllowed } from './engine/view.js';
 
@@ -207,6 +208,7 @@ export class Match {
     this.nextTickAt = t + TICK_SECONDS * 1000;
     scheduleNext(this);
     scheduleWorldEvent(this);
+    dealMissions(this);
     addEvent(this, `The crisis begins. Epoch I — ${EPOCHS[0].name}. ${EPOCHS[0].summary}`, null, 'epoch');
     this.touch();
   }
@@ -373,6 +375,7 @@ export class Match {
       if (aiAct(this, p)) changed = true;
     }
     if (personaTick(this)) changed = true;
+    if (missionsTick(this)) changed = true;
     if (now >= this.cycleEndsAt) { this.endCycleNow(); changed = true; }
     return changed;
   }

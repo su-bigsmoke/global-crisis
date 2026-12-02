@@ -81,6 +81,7 @@ function resolve(match, fp, org, how) {
   const w = match.world;
   fp.status = 'resolved';
   fp.resolvedBy = org;
+  w.orgs[org].flashWins = (w.orgs[org].flashWins ?? 0) + 1;
   fp.resolvedAt = nowOf(match);
   const r = w.regions[fp.region];
   const b = fp.bonus ?? 1;

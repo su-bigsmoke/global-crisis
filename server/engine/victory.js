@@ -2,6 +2,7 @@
 import { ALLIANCES, NETWORKS, ORG_IDS, GLOBAL } from '../../shared/rules.js';
 import { ORG_OBJECTIVES, evaluatePersonal } from './objectives.js';
 import { controlledBy } from './world.js';
+import { missionPoints } from './missions.js';
 import { PLAYABLE } from '../data.js';
 import { worldInfection, countriesInfected, strainShare, regionsWithStrain } from './outbreak.js';
 import { CURE_NEEDED, PUPPET } from '../../shared/rules.js';
@@ -74,6 +75,7 @@ export function orgScores(match, global) {
       parts.global = global.side === 'crisis' ? 10 : global.side === 'coalition' ? -4 : 0;
     }
     parts.objective = 15 * ORG_OBJECTIVES[org].progress(w);
+    parts.missions = missionPoints(w, org);
     parts.accords = 3 * match.treaties.filter((t) => t.status === 'active' && t.kind === 'accord' && t.parties.includes(org)).length;
     parts.breaches = -5 * o.breaches;
     const total = Object.values(parts).reduce((s, v) => s + v, 0);

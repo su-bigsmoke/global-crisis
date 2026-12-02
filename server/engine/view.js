@@ -12,6 +12,7 @@ import { canSeeTeam } from './teams.js';
 import { runningOps } from './orders.js';
 import { CP_MAX, CP_REGEN_SECONDS } from '../../shared/rules.js';
 import { worldEventsView } from './worldevents.js';
+import { missionsView } from './missions.js';
 
 export const channelAllowed = (player, channel) => {
   if (channel === 'global') return true;
@@ -129,6 +130,21 @@ export function playerView(match, player) {
     const scores = orgScores(match, globalOutcome(w, false));
     const rank = 1 + ORG_IDS.filter((o) => scores[o].total > scores[org].total).length;
     standing = { score: scores[org].total, parts: scores[org].parts, rank, of: ORG_IDS.length };
+    // What moved your score last cycle.
+    const hist = match.history.scores ?? [];
+    const last = hist[hist.length - 1];
+    const prev = hist[hist.length - 2];
+    if (last) {
+      const a = last.scores[org];
+      const b = prev?.scores[org];
+      standing.lastCycle = { round: last.round, delta: Math.round((a.total - (b?.total ?? 0)) * 10) / 10,
+        parts: Object.fromEntries(Object.keys(a.parts).map((k) => [k, Math.round((a.parts[k] - (b?.parts[k] ?? 0)) * 10) / 10]).filter(([, v]) => Math.abs(v) >= 0.5)) };
+    }
+    // The race: every organisation's score. Hidden networks only show a rough figure.
+    standing.race = ORG_IDS.map((o) => {
+      const hidden = NETWORKS.includes(o) && o !== org;
+      return { org: o, score: hidden ? Math.round(scores[o].total / 5) * 5 : scores[o].total, approx: hidden, me: o === org };
+    }).sort((x, y) => y.score - x.score);
   }
 
   // Outbreak: a strain is visible to its own network and to everyone once detected.
@@ -189,6 +205,8 @@ export function playerView(match, player) {
     reports: (match.reports[org] || []).slice(-40),
     outcome: match.outcome ?? null,
     standing,
+    missions: org && match.world ? missionsView(match, org) : [],
+    missionLog: org ? (match.missionLog ?? []).filter((x) => x.org === org).slice(-6) : [],
     suggestions: suggestions(match, player),
   };
 }

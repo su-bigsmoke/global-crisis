@@ -11,7 +11,8 @@ import { targetRegion } from './orders.js';
 import { addEvent, report, GLOBAL_EVENTS } from './events.js';
 import { personaReact } from './personas.js';
 import { activeTreaties, partnerOf, checkNonAggression, treatyUpkeep } from './diplomacy.js';
-import { globalOutcome, finalOutcome } from './victory.js';
+import { globalOutcome, finalOutcome, orgScores } from './victory.js';
+import { dealMissions, scoreMissions } from './missions.js';
 import { advance as advanceOutbreak, seed, detect, research as cureResearch, treat, autoSeed, regionInfection, rollout, engineerVariant } from './outbreak.js';
 
 const ORG_ORDER = Object.fromEntries(ORG_IDS.map((o, i) => [o, i]));
@@ -271,6 +272,7 @@ export function applyOps(match, ops) {
         }
         const was = r.controller;
         r.puppet = o.org;
+        r.puppetSince = match.round;
         r.controller = null;
         r.contested = false;
         org.exposure = clamp(org.exposure + 8);
@@ -330,8 +332,14 @@ export function endCycle(match) {
   }
   updateOrgStatus(match);
   income(match);
-  match.history.crisis.push({ round, ...globalOutcome(w, false) });
+  scoreMissions(match);
+  const g = globalOutcome(w, false);
+  match.history.crisis.push({ round, ...g });
+  // Score snapshot per cycle, so each organisation can see what moved its score.
+  const sc = orgScores(match, g);
+  (match.history.scores ||= []).push({ round, scores: Object.fromEntries(Object.entries(sc).map(([k, v]) => [k, v])) });
   advance(match);
+  if (match.phase !== 'finished') dealMissions(match);
 }
 
 function worldUpdate(match) {
