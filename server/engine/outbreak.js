@@ -2,7 +2,7 @@
 // Infection values are "% of a country affected" in game terms. The world advances continuously between
 // turns: Match.tick() calls advance() with a fraction of a round; resolution applies whatever remains.
 import {
-  ALLIANCES, NETWORKS, TRAITS, TRAIT_MAX, TRAIT_COST, CURE_NEEDED, INFECTED, TICK_SECONDS, SUMMIT_SECONDS,
+  ALLIANCES, NETWORKS, TRAITS, TRAIT_MAX, TRAIT_COST, CURE_NEEDED, INFECTED, TICK_SECONDS, SUMMIT_SECONDS, ROLLOUT,
 } from '../../shared/rules.js';
 import { COUNTRY, PLAYABLE, REGION, REGIONS, REGION_IDS, ROUTES, STRAINS, STRAIN } from '../data.js';
 import { clamp } from './world.js';
@@ -27,6 +27,7 @@ export function createOutbreak() {
       detectedRound: null, detectedBy: null,
       cure: 0, cureCredit: Object.fromEntries(ALLIANCES.map((a) => [a, 0])), cured: false, curedRound: null,
       eradicated: false, peakCountries: 0, peakShare: 0,
+      rollout: Object.fromEntries(REGION_IDS.map((id) => [id, 0])), variants: 0,
     };
   }
   return {
@@ -153,20 +154,59 @@ export function research(match, org, strain, mult = 1) {
   const alarm = 1 + Math.min(2, countriesInfected(match.world.outbreak, strain) / 30);
   // Research is uncertain: each push yields 70-130% of its expected value.
   const luck = 0.7 + 0.6 * match.rng.next();
-  const gain = 1.85 * (1 - 0.1 * s.traits.resilience) * alarm * luck * mult;
+  const gain = 2.0 * (1 - 0.1 * s.traits.resilience) * alarm * luck * mult;
   s.cure = Math.min(CURE_NEEDED, s.cure + gain);
   s.cureCredit[org] += gain;
   if (s.cure >= CURE_NEEDED) {
     s.cured = true;
     s.curedRound = match.round;
     const lead = ALLIANCES.slice().sort((a, b) => s.cureCredit[b] - s.cureCredit[a])[0];
-    addEvent(match, `A cure for ${s.name} has been deployed worldwide. ${lead} led the research.`, null, 'major',
-      { headline: `CURE! ${s.name.toUpperCase()} BEATEN — ${lead} takes the credit`, breaking: true });
+    addEvent(match, `A cure for ${s.name} has been found (${lead} led the research). It now rolls out region by region: assistance and medical teams speed it up, network disinformation slows it.`, null, 'major',
+      { headline: `CURE FOUND! ${s.name.toUpperCase()} on the ropes — ${lead} takes the credit`, breaking: true });
+    s.rollout ||= {};
+    for (const id of REGION_IDS) s.rollout[id] = Math.max(s.rollout[id] ?? 0, match.world.regions[id].controller ? 30 : 10);
     for (const id of REGION_IDS) {
       if (regionInfection(match.world.outbreak, id, strain) >= 1) match.world.regions[id].pressure = clamp(match.world.regions[id].pressure - 10);
     }
   }
   return gain;
+}
+
+/** Push the cure rollout in a region (assistance, medical teams) or set it back (disinformation). */
+export function rollout(match, regionId, amount) {
+  for (const s of Object.values(match.world.outbreak.strains)) {
+    if (!s.cured) continue;
+    s.rollout ||= {};
+    s.rollout[regionId] = Math.max(0, Math.min(100, (s.rollout[regionId] ?? 0) + amount));
+  }
+}
+
+/** A cured strain comes back as a variant. Returns false when not possible. */
+export function engineerVariant(match, n) {
+  const w = match.world;
+  const ob = w.outbreak;
+  const s = ob.strains[n];
+  if (!s.cured || (s.variants ?? 0) >= 2) return false;
+  s.variants = (s.variants ?? 0) + 1;
+  s.cured = false;
+  s.curedRound = null;
+  s.cure = CURE_NEEDED * 0.8;
+  for (const id of Object.keys(s.rollout ?? {})) s.rollout[id] *= 0.6;
+  const open = Object.keys(TRAITS).filter((k) => s.traits[k] < TRAIT_MAX);
+  if (open.length) s.traits[match.rng.pick(open)] += 1;
+  s.baseName ||= s.name;
+  s.name = `${s.baseName} ${s.variants === 1 ? 'Variant' : 'Omega Variant'}`;
+  if (s.eradicated || countriesInfected(ob, n) < 3) {
+    s.eradicated = false;
+    const agent = (w.teams ?? []).find((x) => x.org === n && x.kind === 'agent');
+    const cells = Object.values(w.regions).sort((a, b) => b.cells[n] - a.cells[n])[0];
+    const region = agent?.region ?? cells?.id ?? REGION_IDS[0];
+    for (const c of REGION[region].members) ob.infection[c][n] = Math.max(ob.infection[c][n], c === LARGEST[region] ? 5 : 1.5);
+  }
+  s.ep += 4;
+  addEvent(match, `${s.name} has emerged: the cure no longer holds (cure ${Math.round(s.cure)}%).`, null, 'major',
+    { headline: `${s.name.toUpperCase()} EMERGES: the cure loses its grip`, breaking: true });
+  return true;
 }
 
 /** Aid lowers infection in a region (less against resilient strains). */
@@ -195,8 +235,24 @@ export function advance(match, fraction) {
     if (!s.seeded || s.eradicated) continue;
     const t = s.traits;
     if (s.cured) {
-      const decay = (22 - 3 * t.resilience) * f;
-      for (const c of PLAYABLE) ob.infection[c.id][n] = Math.max(0, ob.infection[c.id][n] - decay);
+      // The cure rolls out region by region. Coverage rises on its own (faster with infrastructure, slower where
+      // network agents stand or the region has collapsed); alliances push it with assistance and medical teams,
+      // networks fight it with disinformation. Covered countries heal fast; uncovered ones can flare up again.
+      s.rollout ||= {};
+      for (const id of REGION_IDS) {
+        const r = w.regions[id];
+        const agent = (w.teams ?? []).some((x) => NETWORKS.includes(x.org) && x.kind === 'agent' && x.region === id && !x.dest);
+        const rate = (ROLLOUT.passive + (r.infra / 10) * ROLLOUT.infraPerTen) * (agent ? ROLLOUT.agentDrag : 1) * (r.collapsed ? 0.3 : 1);
+        s.rollout[id] = Math.min(100, (s.rollout[id] ?? 0) + rate * f);
+      }
+      for (const c of PLAYABLE) {
+        const v = ob.infection[c.id][n];
+        if (v <= 0) continue;
+        const cov = s.rollout[c.region] ?? 0;
+        const decay = Math.max(1, 6 + (30 * cov) / 100 - 3 * t.resilience * (1 - cov / 100));
+        const flare = cov < 25 ? 0.15 * v * (1 - cov / 25) * (1 - v / 100) : 0;
+        ob.infection[c.id][n] = Math.min(100, Math.max(0, v + (flare - decay) * f));
+      }
       if (PLAYABLE.every((c) => ob.infection[c.id][n] < INFECTED / 2)) {
         s.eradicated = true;
         for (const c of PLAYABLE) ob.infection[c.id][n] = 0;
@@ -215,7 +271,9 @@ export function advance(match, fraction) {
       if (v <= 0) continue;
       const total = NETWORKS.reduce((x, k) => x + snap[c.id][k], 0);
       const infra = w.regions[c.region].infra;
-      const g = r * v * Math.max(0, 1 - total / 100) * qf(ob, c.region, L) * (1 - infra / 400);
+      // A variant meets partial immunity wherever the old cure already reached.
+      const immune = s.variants ? 1 - 0.6 * ((s.rollout?.[c.region] ?? 0) / 100) : 1;
+      const g = r * v * Math.max(0, 1 - total / 100) * qf(ob, c.region, L) * (1 - infra / 400) * immune;
       ob.infection[c.id][n] = Math.min(100, ob.infection[c.id][n] + g * f);
     }
     // Land borders.

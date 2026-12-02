@@ -57,6 +57,10 @@ export const MAX_CELLS = 5;
 // Each network runs one invented strain described only by game statistics.
 export const TICK_SECONDS = 5;          // the world advances continuously between turns
 export const STRAIN_COLORS = { FTM: '#e8545e', PLF: '#b07cf2' };
+/** Cure rollout: coverage per region (0-100) once a cure exists. */
+export const ROLLOUT = { passive: 14, infraPerTen: 1, aid: 35, medical: 20, disinfo: 25, agentDrag: 0.5 };
+export const VARIANTS_MAX = 1;
+export const PUPPET = { cells: 2, stability: 50, freeAt: 70, income: 2, points: 3, maxPoints: 9 };
 export const CURE_NEEDED = 100;
 export const INFECTED = 0.5;            // a country counts as infected at 0.5%
 export const TRAITS = {
@@ -116,6 +120,12 @@ export const ACTIONS = {
     help: 'Learn the secret treaties of one alliance.' },
   recruit: { side: 'network', ap: 1, funds: 0, target: 'none', phase: 4, secs: 20, label: 'Raise resources',
     help: 'Funds +3.' },
+  disinfo: { side: 'network', ap: 1, funds: 2, target: 'region', phase: 4, secs: 20, label: 'Disinformation campaign',
+    help: 'Needs a cell. Cure rollout in the region −25 for every cured strain (yours or the rival\'s), confidence −8, exposure +2.' },
+  variant: { side: 'network', ap: 2, funds: 8, target: 'none', phase: 4, secs: 45, label: 'Engineer a variant',
+    help: 'Only once your strain has been cured for a cycle, once per match. It returns as a variant: cure back to 80%, rollout coverage cut by 40%, +1 random trait. If wiped out, it re-emerges where your agent or strongest cell stands.' },
+  puppet: { side: 'network', ap: 2, funds: 6, target: 'region', phase: 4, secs: 45, label: 'Install puppet government',
+    help: 'Needs 2 cells and stability under 50 (or a collapse). No alliance can control the region, you earn +2 funds a cycle and shadow-government points. Alliances free it with counterintelligence or by raising stability to 70.' },
 };
 
 export const TREATY_KINDS = {

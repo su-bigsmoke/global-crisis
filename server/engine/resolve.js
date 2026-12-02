@@ -3,7 +3,7 @@
 // control, income and the move to the next cycle (and epoch).
 import {
   ALLIANCES, NETWORKS, ORG_IDS, ROUNDS, ACTIONS, COLLAPSE, RECOVERY, INFECTED,
-  MAX_CELLS, CEASEFIRE_CYCLES, epochOf, EPOCHS, GLOBAL,
+  MAX_CELLS, CEASEFIRE_CYCLES, epochOf, EPOCHS, GLOBAL, ROLLOUT, PUPPET,
 } from '../../shared/rules.js';
 import { COUNTRY, REGION, REGION_IDS, ROUTE_REGIONS } from '../data.js';
 import { clamp, recomputeControl, controlledBy } from './world.js';
@@ -11,7 +11,7 @@ import { targetRegion } from './orders.js';
 import { addEvent, report, GLOBAL_EVENTS } from './events.js';
 import { activeTreaties, partnerOf, checkNonAggression, treatyUpkeep } from './diplomacy.js';
 import { globalOutcome, finalOutcome } from './victory.js';
-import { advance as advanceOutbreak, seed, detect, research as cureResearch, treat, autoSeed, regionInfection } from './outbreak.js';
+import { advance as advanceOutbreak, seed, detect, research as cureResearch, treat, autoSeed, regionInfection, rollout, engineerVariant } from './outbreak.js';
 
 const ORG_ORDER = Object.fromEntries(ORG_IDS.map((o, i) => [o, i]));
 const rname = (id) => REGION[id]?.name ?? id;
@@ -89,13 +89,20 @@ export function applyOps(match, ops) {
         for (const n of NETWORKS) {
           const shielded = (w.teams ?? []).some((x) => x.org === n && x.kind === 'agent' && x.region === reg && !x.dest);
           // PLF's clandestine structure: half of its cells survive counterintelligence.
-          const slips = n === 'PLF' && match.rng.chance(0.5);
+          const slips = n === 'PLF' && match.rng.chance(0.7);
           if (r.cells[n] > 0 && !isHiddenHere(reg, n) && !shielded && !slips) {
             r.cells[n] -= 1;
             w.orgs[n].exposure = clamp(w.orgs[n].exposure + 5);
             removed.push(n);
             report(match, n, `Counterintelligence in ${rname(reg)} dismantled one of your cells.`);
           }
+        }
+        if (r.puppet) {
+          addEvent(match, `${o.org} toppled the ${r.puppet} puppet government in ${rname(reg)}.`, null, 'major',
+            { headline: `PUPPET REGIME TOPPLED in ${rname(reg).toUpperCase()}`, region: reg, breaking: true });
+          report(match, r.puppet, `Your puppet government in ${rname(reg)} was toppled by ${o.org}.`);
+          r.puppet = null;
+          org.reputation = clamp(org.reputation + 3);
         }
         log(o, true, `counterintelligence in ${rname(reg)}${removed.length ? `, dismantled cells of ${removed.join(', ')}` : ', no unconcealed cells found'}.`);
         checkNonAggression(match, o, reg, null);
@@ -171,6 +178,7 @@ export function applyOps(match, ops) {
         r.confidence += 10;
         if (r.collapsed) r.recovery += 1;
         treat(match, reg, m);
+        rollout(match, reg, ROLLOUT.aid * m);
         org.reputation = clamp(org.reputation + 3 + (r.controller && r.controller !== o.org ? 2 : 0));
         addEvent(match, `${o.org} delivered international assistance to ${rname(reg)}.`);
         log(o, true, `delivered assistance to ${rname(reg)}.`);
@@ -241,6 +249,36 @@ export function applyOps(match, ops) {
         log(o, true, `seeded ${w.outbreak.strains[o.org].name} in ${cname(c)}.`);
         break;
       }
+      case 'disinfo': {
+        if (r.cells[o.org] < 1) { log(o, false, `disinformation in ${rname(reg)} failed: no cells left.`); break; }
+        const f = (isCounteredHere(reg) ? 0.5 : 1) * m;
+        rollout(match, reg, -ROLLOUT.disinfo * f);
+        r.confidence -= 8 * f;
+        org.exposure = clamp(org.exposure + 2);
+        log(o, true, `disinformation campaign in ${rname(reg)}: cure rollout set back.`);
+        break;
+      }
+      case 'variant': {
+        const ok = engineerVariant(match, o.org);
+        org.exposure = clamp(org.exposure + 6);
+        log(o, ok, ok ? `engineered ${w.outbreak.strains[o.org].name}.` : 'the variant failed to take hold.');
+        break;
+      }
+      case 'puppet': {
+        if (r.cells[o.org] < PUPPET.cells || (r.stability >= PUPPET.stability && !r.collapsed) || r.puppet) {
+          log(o, false, `the coup in ${rname(reg)} failed.`); break;
+        }
+        const was = r.controller;
+        r.puppet = o.org;
+        r.controller = null;
+        r.contested = false;
+        org.exposure = clamp(org.exposure + 8);
+        if (was) report(match, was, `A puppet government seized ${rname(reg)}: you lose control until it falls.`);
+        addEvent(match, `A shadow regime has taken over ${rname(reg)}${was ? ` (${was} loses control)` : ''}. Counterintelligence or stability 70 will topple it.`, null, 'major',
+          { headline: `SHADOW REGIME SEIZES ${rname(reg).toUpperCase()}`, region: reg, breaking: true });
+        log(o, true, `installed a puppet government in ${rname(reg)}.`);
+        break;
+      }
       case 'recruit':
         org.funds += 3;
         log(o, true, 'raised 3 funds.');
@@ -283,6 +321,7 @@ export function endCycle(match) {
   worldUpdate(match);
   collapseAndRecovery(match);
   treatyUpkeep(match);
+  puppetUpkeep(match);
   recomputeControl(w);
   updateOrgStatus(match);
   income(match);
@@ -374,6 +413,18 @@ function updateOrgStatus(match) {
   }
 }
 
+/** Puppet regimes fall once the region is stable again. */
+function puppetUpkeep(match) {
+  for (const [id, r] of Object.entries(match.world.regions)) {
+    if (r.puppet && r.stability >= PUPPET.freeAt && !r.collapsed) {
+      addEvent(match, `The ${r.puppet} puppet government in ${rname(id)} collapsed under a stable population.`, null, 'major',
+        { headline: `${rname(id).toUpperCase()} THROWS OFF ITS PUPPET REGIME`, region: id });
+      report(match, r.puppet, `Your puppet government in ${rname(id)} fell: stability reached ${PUPPET.freeAt}.`);
+      r.puppet = null;
+    }
+  }
+}
+
 function income(match) {
   const w = match.world;
   for (const a of ALLIANCES) {
@@ -384,7 +435,9 @@ function income(match) {
   }
   for (const n of NETWORKS) {
     const strong = Object.values(w.regions).filter((r) => r.cells[n] >= 2).length;
-    const inc = 3 + Math.min(8, strong);
+    const puppets = Object.values(w.regions).filter((r) => r.puppet === n).length;
+    // PLF's smuggling routes pay a steady +2.
+    const inc = 3 + Math.min(8, strong) + PUPPET.income * puppets + (n === 'PLF' ? 2 : 0);
     w.orgs[n].funds += inc;
     report(match, n, `Income: +${inc} funds.`);
   }

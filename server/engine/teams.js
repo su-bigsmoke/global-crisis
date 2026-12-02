@@ -1,7 +1,8 @@
 // Field teams. Alliances field intelligence, medical and stabilisation teams (official, visible to all);
 // networks field agents (hidden unless spotted). Teams travel region to region along borders and apply
 // their effects continuously where they stand.
-import { ALLIANCES, NETWORKS, TEAMS, HOP_SECONDS, INFECTED, teamSpeed } from '../../shared/rules.js';
+import { ALLIANCES, NETWORKS, TEAMS, HOP_SECONDS, INFECTED, ROLLOUT, teamSpeed } from '../../shared/rules.js';
+import { rollout } from './outbreak.js';
 import { REGION, REGION_IDS } from '../data.js';
 import { clamp, controlledBy } from './world.js';
 import { addEvent, report } from './events.js';
@@ -104,6 +105,7 @@ export function teamsTick(match, dt) {
             w.outbreak.infection[m][n] *= 1 - 0.25 * (1 - 0.15 * res) * f;
           }
         }
+        rollout(match, team.region, ROLLOUT.medical * f);
         break;
       case 'stabilisation':
         r.stability = clamp(r.stability + 10 * f);

@@ -114,7 +114,10 @@ export function recomputeControl(world) {
     const ranked = Object.entries(scores).sort((x, y) => y[1] - x[1]);
     const [[a1, s1], [, s2]] = ranked;
     const region = world.regions[r.id];
-    if (s1 / total >= 0.25 && (s1 - s2) / total >= 0.08) {
+    if (region.puppet) {
+      region.controller = null;
+      region.contested = false;
+    } else if (s1 / total >= 0.25 && (s1 - s2) / total >= 0.08) {
       region.controller = a1;
       region.contested = false;
     } else {

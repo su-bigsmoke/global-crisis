@@ -92,7 +92,7 @@ export function playerView(match, player) {
     regions[id] = {
       id, stability: Math.round(r.stability), infra: Math.round(r.infra), pressure: Math.round(r.pressure), confidence: Math.round(r.confidence),
       collapsed: r.collapsed, recovery: r.recovery, controller: r.controller, contested: r.contested,
-      controlShare: r.controlShare, value: r.value, intel, cells,
+      controlShare: r.controlShare, value: r.value, intel, cells, puppet: r.puppet ?? null,
     };
   }
   const orgs = {};
@@ -154,7 +154,8 @@ export function playerView(match, player) {
       origin: n === org || s.detectedRound ? s.origin : null,
       detectedRound: s.detectedRound, detectedBy: s.detectedBy,
       cure: Math.round(s.cure * 10) / 10, cureCredit: Object.fromEntries(Object.entries(s.cureCredit).map(([k, v]) => [k, Math.round(v)])),
-      cured: s.cured, eradicated: s.eradicated,
+      cured: s.cured, eradicated: s.eradicated, variants: s.variants ?? 0,
+      rollout: s.cured ? Object.fromEntries(Object.entries(s.rollout ?? {}).map(([k, v]) => [k, Math.round(v)])) : null,
       countries: countriesInfected(ob, n), share: Math.round(strainShare(ob, n) * 10) / 10,
     };
   }

@@ -4,7 +4,7 @@ import { ORG_OBJECTIVES, evaluatePersonal } from './objectives.js';
 import { controlledBy } from './world.js';
 import { PLAYABLE } from '../data.js';
 import { worldInfection, countriesInfected, strainShare, regionsWithStrain } from './outbreak.js';
-import { CURE_NEEDED } from '../../shared/rules.js';
+import { CURE_NEEDED, PUPPET } from '../../shared/rules.js';
 
 export function crisisIndex(world) {
   const regions = Object.values(world.regions);
@@ -60,15 +60,17 @@ export function orgScores(match, global) {
       const st = w.outbreak.strains[org];
       const cells = Object.values(w.regions).filter((r) => r.cells[org] >= 1);
       // Networks score on the peak reach of their strain, so an early cure does not erase what they achieved.
-      parts.spread = 25 * Math.min(1, Math.max(countriesInfected(w.outbreak, org), st.peakCountries) / 100);
+      parts.spread = 25 * Math.min(1, Math.max(countriesInfected(w.outbreak, org), st.peakCountries) / 140);
       // Breadth across regions, not population share (which would just reward starting next to India).
       st.peakRegions = Math.max(st.peakRegions || 0, regionsWithStrain(w.outbreak, org).length);
-      parts.regions = 10 * Math.min(1, st.peakRegions / 14);
-      parts.cells = 10 * Math.min(1, cells.length / 5);
+      parts.regions = 10 * Math.min(1, st.peakRegions / 18);
+      parts.cells = 10 * Math.min(1, cells.length / 8);
       // Turmoil: regions where you hold cells that collapsed or sit at 60+ pressure.
       parts.collapse = 10 * Math.min(1, cells.filter((r) => r.collapsed || r.pressure >= 60).length / 3);
       parts.secrecy = 5 * (1 - o.exposure / 100);
       parts.uncured = st.seeded && !st.cured ? 8 : 0;
+      // Shadow government: puppet regimes held at the end.
+      parts.puppets = Math.min(PUPPET.maxPoints, PUPPET.points * Object.values(w.regions).filter((r) => r.puppet === org).length);
       parts.global = global.side === 'crisis' ? 10 : global.side === 'coalition' ? -4 : 0;
     }
     parts.objective = 15 * ORG_OBJECTIVES[org].progress(w);

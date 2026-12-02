@@ -1,7 +1,7 @@
 // Move candidates with reasons. The AI plays the first valid ones; human players see the same list as
 // "recommended moves". Candidate generation takes a chooser so suggestions are deterministic and never
 // consume the match RNG.
-import { ALLIANCES, NETWORKS, ACTIONS, INFECTED, TRAIT_COST, TRAIT_MAX, MAX_CONCURRENT_OPS, answersFlashpoint } from '../../shared/rules.js';
+import { ALLIANCES, NETWORKS, ACTIONS, INFECTED, TRAIT_COST, TRAIT_MAX, MAX_CONCURRENT_OPS, answersFlashpoint, PUPPET, VARIANTS_MAX } from '../../shared/rules.js';
 import { COUNTRY, REGION, REGION_COUNTRIES, isAdjacent } from '../data.js';
 import { validateOrder, startOp, runningOps, cpOf } from './orders.js';
 import { moveTeam, travelSeconds, canSeeTeam } from './teams.js';
@@ -42,6 +42,17 @@ export function candidates(match, player, choose = FIXED) {
       out.unshift({ action: 'research', target: target.network,
         why: `${target.name} is in ${countriesInfected(ob, target.network)} countries (cure ${Math.round(target.cure)}%). Research earns cure credit.` });
     }
+    // Puppet regimes: topple them where you have a stake.
+    const puppet = regions.filter((r) => r.puppet && ((r.controlShare?.[org] ?? 0) >= 15 || r.intel[org] >= 40))
+      .sort((a, b) => b.value - a.value)[0];
+    if (puppet) out.push({ action: 'counterintel', target: puppet.id, why: `${puppet.puppet} runs a puppet regime in ${rn(puppet.id)}: counterintelligence topples it and lets you take control again.` });
+    // Cure rollout: push it where a cured strain is still burning.
+    const curedS = Object.values(ob.strains).filter((s) => s.cured && !s.eradicated);
+    if (curedS.length) {
+      const slow = mine.map((r) => ({ r, gap: Math.max(...curedS.map((s) => (regionInfection(ob, r.id, s.network) >= 1 ? 100 - (s.rollout?.[r.id] ?? 0) : 0))) }))
+        .filter((x) => x.gap >= 40).sort((a, b) => b.gap - a.gap)[0];
+      if (slow) add('aid', slow.r.id, `The cure has only reached ${100 - Math.round(slow.gap)}% of ${rn(slow.r.id)}: assistance pushes the rollout +30 and stops a flare-up.`);
+    }
     const sick = mine.filter((r) => r.controller === org && totalRegionInfection(ob, r.id) >= 15 && !ob.quarantine[r.id])
       .sort((a, b) => totalRegionInfection(ob, b.id) - totalRegionInfection(ob, a.id))[0];
     if (sick) add('quarantine', sick.id, `Infection in ${rn(sick.id)} is ${Math.round(totalRegionInfection(ob, sick.id))}%: quarantine cuts spread by 70%.`);
@@ -80,15 +91,22 @@ export function candidates(match, player, choose = FIXED) {
       add('seed', c.id, `Release ${strain.name} in ${c.name}, the most populous country where you hold cells. Free the first time.`);
     } else if (strain.seeded && !strain.cured) {
       const front = held.filter((r) => regionInfection(ob, r.id, net) < INFECTED).sort((a, b) => b.value - a.value)[0];
-      if (front && org.funds >= 5) {
+      if (front && org.funds >= 5 && countriesInfected(ob, net) < 25) {
         const c = REGION_COUNTRIES[front.id].slice().sort((a, b) => b.population - a.population)[0];
         add('seed', c.id, `Open a second front: ${strain.name} has not reached ${rn(front.id)} yet.`);
       }
     }
+    // After a cure: fight back.
+    if (strain.cured && (strain.variants ?? 0) < VARIANTS_MAX && org.funds >= 8 && strain.curedRound < match.round) {
+      out.unshift({ action: 'variant', target: null, why: `${strain.name} was cured. A variant undoes half the cure and cuts the rollout: you are back in the game.` });
+    }
+    // Shadow government: seize unstable regions where you are strong.
+    const coup = held.filter((r) => !r.puppet && r.cells[net] >= PUPPET.cells && (r.stability < PUPPET.stability || r.collapsed))
+      .sort((a, b) => b.value - a.value)[0];
+    if (coup && org.funds >= 6) out.unshift({ action: 'puppet', target: coup.id, why: `${rn(coup.id)} is unstable (${Math.round(coup.stability)}) and you hold ${coup.cells[net]} cells: install a puppet government. It is worth points, funds and denies the alliances control.` });
+    const build = held.filter((r) => !r.puppet && r.cells[net] === PUPPET.cells - 1 && r.stability < 60).sort((a, b) => a.stability - b.stability)[0];
+    if (build) add('organise', build.id, `A third cell in ${rn(build.id)} (stability ${Math.round(build.stability)}) sets up a puppet government.`);
     if (org.funds < 2) add('recruit', null, `Funds are low (${org.funds}): raise 3.`);
-    if (org.exposure >= 45 && home) add('conceal', home.id, `Exposure is ${Math.round(org.exposure)}: hide your strongest cells in ${rn(home.id)}.`);
-    const targets = held.filter((r) => !naps.has(r.controller)).sort((a, b) => b.cells[net] - a.cells[net] || b.value - a.value);
-    if (targets[0]) add('agitate', targets[0].id, `${targets[0].cells[net]} cells in ${rn(targets[0].id)}: agitation raises pressure and drains stability.`);
     const frontier = Object.keys(REGION)
       .filter((id) => w.regions[id].cells[net] === 0 && held.some((r) => isAdjacent(r.id, id)))
       .sort((a, b) => w.regions[b].value - w.regions[a].value);
@@ -96,6 +114,15 @@ export function candidates(match, player, choose = FIXED) {
       const f = frontier[choose.int(0, Math.min(2, frontier.length - 1))];
       add('organise', f, `Expand into ${rn(f)}: it borders your network and has economic value ${w.regions[f].value}.`);
     }
+    const targets = held.filter((r) => !naps.has(r.controller)).sort((a, b) => b.cells[net] - a.cells[net] || b.value - a.value);
+    if (targets[0]) add('agitate', targets[0].id, `${targets[0].cells[net]} cells in ${rn(targets[0].id)}: agitation raises pressure and drains stability.`);
+    const curedAny = Object.values(ob.strains).filter((s) => s.cured && !s.eradicated);
+    if (curedAny.length) {
+      const fight = held.map((r) => ({ r, cov: Math.max(...curedAny.map((s) => (regionInfection(ob, r.id, s.network) >= 1 ? s.rollout?.[r.id] ?? 0 : -1))) }))
+        .filter((x) => x.cov >= 15).sort((a, b) => b.cov - a.cov)[0];
+      if (fight) add('disinfo', fight.r.id, `The cure has reached ${Math.round(fight.cov)}% of ${rn(fight.r.id)}: a disinformation campaign sets it back 25 and keeps the infection alive.`);
+    }
+    if (org.exposure >= 60 && home) add('conceal', home.id, `Exposure is ${Math.round(org.exposure)}: hide your strongest cells in ${rn(home.id)}.`);
     const weak = held.find((r) => r.cells[net] === 1);
     if (weak) add('organise', weak.id, `Reinforce ${rn(weak.id)} to 2 cells: unlocks subversion and more income.`);
     if (targets[1]) add('agitate', targets[1].id, `Keep up the pressure in ${rn(targets[1].id)}.`);
@@ -185,8 +212,11 @@ export function aiAct(match, player) {
   }
   if (cpOf(player) >= 1 && runningOps(match, player.id).length < MAX_CONCURRENT_OPS) {
     for (const c of candidates(match, player, { int: (lo, hi) => rng.int(lo, hi), chance: (p) => rng.chance(p) })) {
-      if (c.target == null && c.action !== 'recruit') continue;
-      if (!validateOrder(match, player, c.action, c.target)) { startOp(match, player, c.action, c.target); acted = true; break; }
+      if (c.target == null && c.action !== 'recruit' && c.action !== 'variant') continue;
+      const err = validateOrder(match, player, c.action, c.target);
+      if (!err) { startOp(match, player, c.action, c.target); acted = true; break; }
+      // Save up for the big moves rather than frittering command points away.
+      if ((c.action === 'variant' || c.action === 'puppet') && /command points/.test(err)) break;
     }
   }
   if (NETWORKS.includes(player.org)) aiEvolve(match, player);

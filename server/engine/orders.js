@@ -1,6 +1,6 @@
 // Real-time operations: validation, costs, starting and cancelling. An operation pays command points and
 // funds when it starts and lands its effect when its timer completes (see Match.tick).
-import { ACTIONS, ALLIANCES, NETWORKS, MAX_CELLS, MAX_CONCURRENT_OPS } from '../../shared/rules.js';
+import { ACTIONS, ALLIANCES, NETWORKS, MAX_CELLS, MAX_CONCURRENT_OPS, PUPPET, VARIANTS_MAX } from '../../shared/rules.js';
 import { COUNTRY, REGION, isAdjacent } from '../data.js';
 
 export const orgKind = (org) => (NETWORKS.includes(org) ? 'network' : 'alliance');
@@ -68,6 +68,15 @@ export function validateOrder(match, player, action, target) {
         if (!ok) return 'Cells can only expand into regions bordering your existing presence, or where one of your agents stands.';
       }
       if (action === 'agitate' && r.cells[player.org] < 1) return 'You need at least one cell in the region.';
+      if (action === 'disinfo') {
+        if (r.cells[player.org] < 1) return 'You need at least one cell in the region.';
+        if (!Object.values(w.outbreak.strains).some((s) => s.cured)) return 'There is no cure to fight yet.';
+      }
+      if (action === 'puppet') {
+        if (r.puppet) return `${r.puppet} already runs a puppet government there.`;
+        if (r.cells[player.org] < PUPPET.cells) return `You need ${PUPPET.cells} cells in the region.`;
+        if (r.stability >= PUPPET.stability && !r.collapsed) return `The region is too stable (stability ${Math.round(r.stability)}, needs under ${PUPPET.stability} or a collapse).`;
+      }
       if (action === 'quarantine') {
         if (w.outbreak.quarantine[target]) return 'That region is already under quarantine.';
         if (r.controller !== player.org && (r.controlShare?.[player.org] ?? 0) < 20) return 'You need control or at least 20% influence in the region to impose a quarantine.';
@@ -92,6 +101,15 @@ export function validateOrder(match, player, action, target) {
     }
     case 'org':
       if (!ALLIANCES.includes(target)) return 'Choose an alliance.';
+      break;
+    case 'none':
+      if (action === 'variant') {
+        const s = w.outbreak.strains[player.org];
+        if (!s.cured) return 'Variants can only be engineered once your strain has been cured.';
+        if (s.curedRound >= match.round) return 'The cure is too fresh: wait until the next cycle to engineer a variant.';
+        if ((s.variants ?? 0) >= VARIANTS_MAX) return `Your strain has already produced ${VARIANTS_MAX} variants.`;
+        if (match.ops.some((o) => o.org === player.org && o.action === 'variant' && !o.done)) return 'A variant is already being engineered.';
+      }
       break;
     case 'strain': {
       const s = w.outbreak.strains[target];

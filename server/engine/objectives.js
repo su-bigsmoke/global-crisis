@@ -45,13 +45,14 @@ export const ORG_OBJECTIVES = {
     },
   },
   FTM: {
-    text: 'The FTM strain reaches at least 35 countries at its peak.',
-    progress: (w) => Math.min(1, Math.max(countriesInfected(w.outbreak, 'FTM'), w.outbreak.strains.FTM.peakCountries) / 35),
+    text: 'Hold strongholds (2+ cells) in 6 regions at the end, puppet regimes included.',
+    progress: (w) => Math.min(1, Object.values(w.regions).filter((r) => r.cells.FTM >= 2 || r.puppet === 'FTM').length / 6),
   },
   PLF: {
-    text: 'The PLF strain reaches 8 regions on trade routes.',
-    progress: (w) => Math.min(1, Math.max(w.outbreak.strains.PLF.peakRouteRegions || 0,
-      [...ROUTE_REGIONS].filter((id) => REGION[id].members.some((m) => w.outbreak.infection[m].PLF >= 0.5)).length) / 8),
+    text: 'The PLF strain reaches 8 trade-route regions, and PLF runs a puppet regime at the end.',
+    progress: (w) => 0.5 * Math.min(1, Math.max(w.outbreak.strains.PLF.peakRouteRegions || 0,
+      [...ROUTE_REGIONS].filter((id) => REGION[id].members.some((m) => w.outbreak.infection[m].PLF >= 0.5)).length) / 8)
+      + 0.5 * (Object.values(w.regions).some((r) => r.puppet === 'PLF') ? 1 : 0),
   },
 };
 
