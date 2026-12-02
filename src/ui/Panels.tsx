@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Act } from './App';
 import type { Order, OrgId, Selection, Treaty, View } from './types';
 import { cpNow, gameNow, nextCpIn, opProgress, opSecondsLeft, teamPosition, useNow } from './clock';
-import { FactionTag, nick } from './Factions';
+import { FactionTag, named, nick } from './Factions';
 import { actionRegion, answers, myTeamIn, opSeconds, targetName, teamGlyph, teamHelp, travelSeconds } from './live';
 import { COUNTRY, ORG, ORGS, REGION, REGIONS, ROUTES, flag, orgColor, regionInfection } from './data';
 import { Icon } from './Icons';
@@ -222,12 +222,13 @@ export function SituationPanel({ view, selection, act, onSelect, focusRegion }: 
         <h3>Strategic regions</h3>
         <p className="small muted">Select a country on the map, or a region below. Double-click the map to zoom; drag to pan.</p>
         <table className="region-table">
-          <thead><tr><th>Region</th><th>Control</th><th title="Stability">Stab.</th><th title="Abstract threat pressure">Press.</th></tr></thead>
+          <thead><tr><th>Region · held by</th><th title="Value in points">★</th><th title="Stability">Stab.</th><th title="Abstract threat pressure">Press.</th></tr></thead>
           <tbody>
             {ranked.map((r) => (
               <tr key={r.id} onClick={() => focusRegion(r.id)} className={r.collapsed ? 'collapsed' : ''}>
-                <td>{REGION[r.id].name}</td>
-                <td>{r.puppet ? <FactionTag org={r.puppet} compact muted="" /> : r.controller ? <FactionTag org={r.controller} compact /> : r.contested ? <span className="org-tag none">Contested</span> : <OrgTag id={null} muted="—" />}</td>
+                <td className="region-cell"><b>{REGION[r.id].name}</b>
+                  {r.puppet ? <FactionTag org={r.puppet} compact /> : r.controller ? <FactionTag org={r.controller} compact /> : <span className="faction-tag none compact">{r.contested ? 'Contested' : 'Uncontrolled'}</span>}</td>
+                <td className="mono">{r.value}</td>
                 <td>{r.stability}</td>
                 <td className={r.pressure >= 60 ? 'bad' : ''}>{r.pressure}</td>
               </tr>
@@ -479,7 +480,7 @@ export function IntelligencePanel({ view, focusRegion }: { view: View; focusRegi
   const isNet = ORG[me]?.kind === 'network';
   const reports = (view.reports ?? []).slice().reverse();
   const byRound: Record<number, string[]> = {};
-  for (const r of reports) (byRound[r.round] ||= []).push(r.text);
+  for (const r of reports) (byRound[r.round] ||= []).push(named(r.text));
   const detected = Object.values(w.regions).filter((r) => r.cells && Object.entries(r.cells).some(([n, k]) => n !== me && (k ?? 0) > 0));
   const coverage = Object.values(w.regions).filter((r) => r.intel > 0).sort((a, b) => b.intel - a.intel);
   const known = (view.treaties ?? []).filter((t) => t.known);

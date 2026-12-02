@@ -13,7 +13,7 @@ import { ACTION_DEFS, targetName, teamGlyph } from './live';
 import type { Team } from './types';
 import { HeadlineBar, WorldEventCard } from './News';
 import { CycleWhy, MissionCards, ScorePop } from './Strategy';
-import { Emblem, FactionStandings, FactionsPanel, nick } from './Factions';
+import { Emblem, FactionStandings, FactionsPanel, named, nick } from './Factions';
 import { Dock, FloatWindow, WINDOWS, useIsDesktop, useWindows, type Win } from './Dock';
 import { isMuted, onMute, setMuted, sfx } from './sound';
 
@@ -322,7 +322,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
           <button className="feed-toggle" onClick={() => setEventsOpen((v) => !v)}><Icon name="radio" /> Events</button>
           <div className="feed-items">
             {events.slice().reverse().slice(0, eventsOpen ? 40 : 2).map((e, i) => (
-              <p key={`${e.at}-${i}`} className={`ev ${e.kind} ${e.to ? 'private' : ''}`}><span>C{e.round}</span>{e.text}</p>
+              <p key={`${e.at}-${i}`} className={`ev ${e.kind} ${e.to ? 'private' : ''}`}><span>C{e.round}</span>{named(e.text)}</p>
             ))}
           </div>
         </div>

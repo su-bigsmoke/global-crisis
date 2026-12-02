@@ -8,6 +8,15 @@ export const NICK: Record<string, string> = {
   FTM: 'Free Territories', PLF: 'Liberation Front',
 };
 export const nick = (o: string | null | undefined) => (o ? NICK[o] ?? o : '');
+/** Swap faction codes in server-written text for readable names ("WATO TO THE RESCUE" → "ATLANTIC TREATY TO THE RESCUE"). */
+export function named(text: string) {
+  return text.replace(/\b(WATO|EAC|SCC|CEC|FTM|PLF)\b/g, (code, _c, i, all) => {
+    const name = NICK[code];
+    // Keep shouting headlines in capitals.
+    const caps = all.slice(Math.max(0, i - 12), i).replace(/[^A-Za-z]/g, '');
+    return caps && caps === caps.toUpperCase() ? name.toUpperCase() : name;
+  });
+}
 
 const STYLE: Record<string, string> = {
   hawk: 'Hawk', strategist: 'Strategist', populist: 'Populist', strongman: 'Strongman', zealot: 'Zealot', revolutionary: 'Revolutionary',

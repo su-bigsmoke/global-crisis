@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Layer, OrgId, View } from './types';
 import type { Act } from './App';
+import { named } from './Factions';
 import { COUNTRY, ORG, REGION, STRAINS, orgColor, regionInfection } from './data';
 import { Icon } from './Icons';
 import { TRAIT_COST } from '../../shared/rules.js';
@@ -338,7 +339,7 @@ export function GuidePanel({ view, controls, secondsLeft, guide, act }: {
 
 // ------------------------------------------------------------------ round recap
 export function RoundRecap({ view, prev, onClose }: { view: View; prev: { round: number; score: number | null; rank: number | null }; onClose: () => void }) {
-  const lines = (view.reports ?? []).filter((r) => r.round === prev.round).map((r) => r.text);
+  const lines = (view.reports ?? []).filter((r) => r.round === prev.round).map((r) => named(r.text));
   const events = (view.events ?? []).filter((e) => e.round === prev.round && ['major', 'outbreak'].includes(e.kind)).slice(-4);
   const st = view.standing;
   const delta = st && prev.score != null ? Math.round((st.score - prev.score) * 10) / 10 : null;
@@ -352,7 +353,7 @@ export function RoundRecap({ view, prev, onClose }: { view: View; prev: { round:
         {lines.slice(0, 6).map((l, i) => <li key={i}>{l}</li>)}
         {!lines.length && <li className="muted">No operations from your organisation landed last cycle.</li>}
       </ul>
-      {events.length > 0 && <div className="recap-events">{events.map((e, i) => <p key={i}>{e.text}</p>)}</div>}
+      {events.length > 0 && <div className="recap-events">{events.map((e, i) => <p key={i}>{named(e.text)}</p>)}</div>}
     </div>
   );
 }

@@ -7,12 +7,12 @@ import { COUNTRY, ORG, REGION, orgColor } from './data';
 import { Icon } from './Icons';
 import { gameNow, useNow } from './clock';
 import { sfx } from './sound';
-import { nick } from './Factions';
+import { named, nick } from './Factions';
 
 const NEWS_KINDS = ['major', 'outbreak', 'global', 'epoch', 'flashpoint', 'world'];
 const LABEL: Record<string, string> = { major: 'WORLD', outbreak: 'OUTBREAK', global: 'GLOBAL', epoch: 'ERA', flashpoint: 'CRISIS', world: 'EVENT', info: 'WIRE' };
 
-export const headlineOf = (e: GameEvent) => e.headline ?? e.text;
+export const headlineOf = (e: GameEvent) => named(e.headline ?? e.text);
 const placeOf = (e: GameEvent) => e.region ?? (e.country ? COUNTRY[e.country]?.region : null) ?? null;
 
 /** News bar across the top of the map. Breaking stories take over for a few seconds. */
@@ -112,7 +112,7 @@ export function WorldEventCard({ view, act, onJump }: { view: View; act: Act; on
         <div className="event-body">
           <div className="eyebrow">World event · {deciderText}</div>
           <h2>{current.headline}</h2>
-          <p>{current.text}</p>
+          <p>{named(current.text)}</p>
           {current.status === 'open' && current.options.length > 0 && (
             <div className="event-options">
               {current.options.map((o) => {

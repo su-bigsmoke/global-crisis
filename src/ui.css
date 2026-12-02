@@ -777,3 +777,7 @@ p { line-height: 1.5; }
 .race-head { flex-wrap: wrap; gap: 2px 8px; }
 .faction-tag.compact { padding: 0 6px 0 1px; font-size: 10.5px; gap: 4px; max-width: 120px; }
 .faction-tag.compact span { overflow: hidden; text-overflow: ellipsis; }
+.region-cell b { display: block; font-weight: 600; font-size: 12.5px; margin-bottom: 3px; }
+.region-cell .faction-tag.compact { max-width: 100%; }
+.region-table td.mono { font-family: var(--mono); color: #ffd98a; }
+@media (min-width: 1500px) { .main-grid { grid-template-columns: 250px minmax(0, 1fr) 350px; } }
