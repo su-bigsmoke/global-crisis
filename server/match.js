@@ -18,6 +18,7 @@ import { aiAct, aiConsiderTreaty } from './engine/ai.js';
 import { createTeams, teamsTick, moveTeam } from './engine/teams.js';
 import { flashpointTick, scheduleNext, answer as answerFlashpoint } from './engine/flashpoints.js';
 import { addEvent } from './engine/events.js';
+import { nameAI, personaTick } from './engine/personas.js';
 import { scheduleWorldEvent, worldEventsTick, decide as decideWorldEvent } from './engine/worldevents.js';
 import { channelAllowed } from './engine/view.js';
 
@@ -43,6 +44,8 @@ export class Match {
       orderSeconds: Math.max(ORDER_SECONDS_MIN, Math.min(ORDER_SECONDS_MAX, Number(orderSeconds) || ORDER_SECONDS_DEFAULT)),
       aiFill: !!aiFill,
       speed: 'normal',
+      mode: 'full',        // 'full' (12 cycles) or 'skirmish' (8 cycles)
+      difficulty: 'normal', // AI rivals: easy, normal, hard
     };
     if (speed === 'fast') this.settings.speed = 'fast';
     this.phase = 'lobby';
@@ -132,7 +135,7 @@ export class Match {
     this.touch();
   }
 
-  updateSettings(player, { orderSeconds, aiFill, speed }) {
+  updateSettings(player, { orderSeconds, aiFill, speed, mode, difficulty }) {
     if (player.id !== this.hostId) throw new Error('Only the host can change settings.');
     if (this.phase !== 'lobby') throw new Error('Settings are locked after launch.');
     if (orderSeconds != null) {
@@ -140,6 +143,16 @@ export class Match {
     }
     if (aiFill != null) this.settings.aiFill = !!aiFill;
     if (speed === 'normal' || speed === 'fast') this.settings.speed = speed;
+    if (mode === 'full' || mode === 'skirmish') this.settings.mode = mode;
+    if (['easy', 'normal', 'hard'].includes(difficulty)) this.settings.difficulty = difficulty;
+  }
+
+  /** Match length and ceasefire schedule for the chosen mode. */
+  get totalCycles() { return this.settings.mode === 'skirmish' ? 8 : 12; }
+  get ceasefireCycles() { return this.settings.mode === 'skirmish' ? [3, 6] : [4, 7, 10]; }
+  /** AI strength: seconds between AI actions and command-point speed. */
+  get aiTuning() {
+    return { easy: { every: [7000, 4000], cp: 0.75 }, normal: { every: [4000, 3000], cp: 1 }, hard: { every: [2800, 1800], cp: 1.3 } }[this.settings.difficulty] ?? { every: [4000, 3000], cp: 1 };
   }
 
   /**
@@ -185,6 +198,8 @@ export class Match {
     dealObjectives(this);
     const t = this.now();
     for (const p of this.players) { p.cp = CP_START; p.cpMax = CP_MAX; p.ap = CP_MAX; p.nextAiAt = t + 2000 + this.rng.int(0, 3000); }
+    nameAI(this);
+    this.startedAt = t;
     this.phase = 'live';
     this.cycleEndsAt = t + this.cycleSeconds * 1000;
     this.deadline = this.cycleEndsAt;
@@ -334,7 +349,7 @@ export class Match {
     // Command points refill (half speed in emergency administration).
     for (const p of this.players) {
       if (!p.org) continue;
-      const rate = (this.world.orgs[p.org]?.emergency ? 0.5 : 1) / this.cpSeconds;
+      const rate = (this.world.orgs[p.org]?.emergency ? 0.5 : 1) * (p.isAI ? this.aiTuning.cp : 1) / this.cpSeconds;
       p.cp = Math.min(p.cpMax ?? CP_MAX, (p.cp ?? 0) + dt * rate);
     }
     if (this.completeOps()) changed = true;
@@ -353,9 +368,11 @@ export class Match {
     // AI delegates act continuously.
     for (const p of this.players) {
       if (!p.isAI || now < (p.nextAiAt ?? 0)) continue;
-      p.nextAiAt = now + 4000 + this.rng.int(0, 3000);
+      const [base, spread] = this.aiTuning.every;
+      p.nextAiAt = now + base + this.rng.int(0, spread);
       if (aiAct(this, p)) changed = true;
     }
+    if (personaTick(this)) changed = true;
     if (now >= this.cycleEndsAt) { this.endCycleNow(); changed = true; }
     return changed;
   }

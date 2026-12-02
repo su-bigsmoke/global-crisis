@@ -54,7 +54,8 @@ export function playerView(match, player) {
     deadline: match.deadline,
     paused: !!match.paused,
     serverNow: match.now ? match.now() : Date.now(),
-    settings: { orderSeconds: match.settings.orderSeconds, aiFill: match.settings.aiFill, hasPassword: !!match.password, speed: match.settings.speed },
+    settings: { orderSeconds: match.settings.orderSeconds, aiFill: match.settings.aiFill, hasPassword: !!match.password, speed: match.settings.speed,
+      mode: match.settings.mode, difficulty: match.settings.difficulty, cycles: match.totalCycles ?? 12, ceasefires: match.ceasefireCycles ?? [4, 7, 10] },
     clock: {
       cycleEndsAt: match.cycleEndsAt ?? null, ceasefireEndsAt: match.phase === 'ceasefire' ? match.ceasefireEndsAt : null,
       cycleSeconds: match.cycleSeconds ?? null, pausedBy: match.paused ? match.pausedBy : null,

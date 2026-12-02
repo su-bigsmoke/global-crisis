@@ -9,6 +9,7 @@ import { COUNTRY, REGION, REGION_IDS, ROUTE_REGIONS } from '../data.js';
 import { clamp, recomputeControl, controlledBy } from './world.js';
 import { targetRegion } from './orders.js';
 import { addEvent, report, GLOBAL_EVENTS } from './events.js';
+import { personaReact } from './personas.js';
 import { activeTreaties, partnerOf, checkNonAggression, treatyUpkeep } from './diplomacy.js';
 import { globalOutcome, finalOutcome } from './victory.js';
 import { advance as advanceOutbreak, seed, detect, research as cureResearch, treat, autoSeed, regionInfection, rollout, engineerVariant } from './outbreak.js';
@@ -322,7 +323,11 @@ export function endCycle(match) {
   collapseAndRecovery(match);
   treatyUpkeep(match);
   puppetUpkeep(match);
+  const before = Object.fromEntries(Object.entries(w.regions).map(([id, r]) => [id, r.controller]));
   recomputeControl(w);
+  for (const [id, was] of Object.entries(before)) {
+    if (was && w.regions[id].controller !== was) personaReact(match, 'lostRegion', was, { region: rname(id) });
+  }
   updateOrgStatus(match);
   income(match);
   match.history.crisis.push({ round, ...globalOutcome(w, false) });
@@ -451,12 +456,14 @@ function advance(match) {
     finish(match, `Special endgame: ${g.reason}.`);
     return;
   }
-  if (match.round >= ROUNDS) {
-    finish(match, 'Cycle 12 complete.');
+  const total = match.totalCycles ?? ROUNDS;
+  if (match.round >= total) {
+    finish(match, `Cycle ${total} complete.`);
     return;
   }
   match.round += 1;
-  const newEpoch = epochOf(match.round);
+  // Epochs stretch over the match length (four epochs in 12 cycles, or in 8 for a skirmish).
+  const newEpoch = epochOf(Math.ceil((match.round * ROUNDS) / total));
   if (newEpoch !== match.epoch) {
     match.epoch = newEpoch;
     const e = EPOCHS[newEpoch - 1];
@@ -465,7 +472,7 @@ function advance(match) {
   match.nextModifiers = {};
   match.modifiers = match.nextModifiers;
   match.nextModifiers = {};
-  match.phase = CEASEFIRE_CYCLES.includes(match.round) ? 'ceasefire' : 'live';
+  match.phase = (match.ceasefireCycles ?? CEASEFIRE_CYCLES).includes(match.round) ? 'ceasefire' : 'live';
 }
 
 function drawGlobalEvent(match) {

@@ -7,6 +7,7 @@ import {
 import { COUNTRY, PLAYABLE, REGION, REGIONS, REGION_IDS, ROUTES, STRAINS, STRAIN } from '../data.js';
 import { clamp } from './world.js';
 import { addEvent, report } from './events.js';
+import { personaReact } from './personas.js';
 
 
 /** Air hubs: the 25 largest economies. */
@@ -163,6 +164,7 @@ export function research(match, org, strain, mult = 1) {
     const lead = ALLIANCES.slice().sort((a, b) => s.cureCredit[b] - s.cureCredit[a])[0];
     addEvent(match, `A cure for ${s.name} has been found (${lead} led the research). It now rolls out region by region: assistance and medical teams speed it up, network disinformation slows it.`, null, 'major',
       { headline: `CURE FOUND! ${s.name.toUpperCase()} on the ropes — ${lead} takes the credit`, breaking: true });
+    personaReact(match, 'cured', strain);
     s.rollout ||= {};
     for (const id of REGION_IDS) s.rollout[id] = Math.max(s.rollout[id] ?? 0, match.world.regions[id].controller ? 30 : 10);
     for (const id of REGION_IDS) {

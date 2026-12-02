@@ -4,6 +4,7 @@
 import { ALLIANCES, FLASHPOINTS, FLASHPOINT_EVERY, FLASHPOINT_SECONDS, answersFlashpoint } from '../../shared/rules.js';
 import { COUNTRY, REGION, REGION_IDS } from '../data.js';
 import { clamp } from './world.js';
+import { personaReact } from './personas.js';
 import { addEvent, report } from './events.js';
 
 const nowOf = (match) => (match.now ? match.now() : Date.now());
@@ -89,6 +90,7 @@ function resolve(match, fp, org, how) {
   for (const c of top) w.influence[c][org] = clamp(w.influence[c][org] + 6 * b);
   addEvent(match, `${org} answered "${fp.title}" (${how}): reputation +${4 * b}, influence +${6 * b} in ${top.map((c) => COUNTRY[c].name).join(' and ')}.`, null, 'flashpoint',
     { headline: `${org} TO THE RESCUE in ${COUNTRY[fp.country]?.name ?? REGION[fp.region].name}`, region: fp.region, country: fp.country });
+  personaReact(match, 'flashWin', org, { region: REGION[fp.region].name });
 }
 
 function expire(match, fp) {

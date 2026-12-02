@@ -6,6 +6,7 @@ import { COUNTRY, REGION, REGION_COUNTRIES, isAdjacent } from '../data.js';
 import { validateOrder, startOp, runningOps, cpOf } from './orders.js';
 import { moveTeam, travelSeconds, canSeeTeam } from './teams.js';
 import { acceptOrReject, activeTreaties, partnerOf } from './diplomacy.js';
+import { personaAccepts, leaderOrg, LEADERS } from './personas.js';
 import { evolve, totalRegionInfection, strainShare, countriesInfected, regionInfection } from './outbreak.js';
 
 const rn = (id) => REGION[id]?.name ?? id;
@@ -69,6 +70,15 @@ export function candidates(match, player, choose = FIXED) {
     if (swing.length) {
       const c = swing[choose.int(0, Math.min(3, swing.length - 1))];
       add('outreach', c.id, `${c.name} is not aligned with you yet (your influence ${Math.round(w.influence[c.id][org])}); winning it strengthens your hold on ${rn(c.region)}.`);
+    }
+    // Rivalry: AI leaders go after a human who is pulling ahead, contesting the countries they hold.
+    const lead = match.players.some((p) => !p.isAI) ? leaderOrg(match) : null;
+    if (player.isAI && lead && lead !== org && ALLIANCES.includes(lead) && match.players.some((p) => !p.isAI && p.org === lead)
+      && choose.chance((LEADERS[org]?.aggression ?? 0.5) * 0.6)) {
+      const steal = regions.filter((r) => (r.controlShare?.[org] ?? 0) >= 12 && (r.controller === lead || r.contested))
+        .flatMap((r) => REGION_COUNTRIES[r.id]).filter((c) => w.alignment[c.id]?.alliance === lead)
+        .sort((a, b) => b.economicWeight - a.economicWeight)[0];
+      if (steal) out.unshift({ action: 'outreach', target: steal.id, why: `${lead} is leading: contest ${steal.name}.` });
     }
     const detected = mine.filter((r) => r.intel[org] >= 50 && NETWORKS.some((n) => r.cells[n] > 0)).sort((a, b) => b.pressure - a.pressure)[0];
     if (detected) add('counterintel', detected.id, `Network cells are operating in ${rn(detected.id)}: dismantle them.`);
@@ -249,6 +259,6 @@ export function aiConsiderTreaty(match, t) {
   let accept;
   if (hostile) accept = false;
   else if (t.kind === 'resource-exchange') accept = (t.transfer[t.parties[0]] || 0) >= (t.transfer[receiver] || 0);
-  else accept = match.rng.chance(0.65);
+  else accept = personaAccepts(match, t, receiver);
   acceptOrReject(match, t, accept);
 }

@@ -114,3 +114,26 @@ test('fast speed shortens cycles', () => {
   assert.ok(v.clock.cycleEndsAt > m.now());
   assert.equal(v.clock.cycleSeconds, 150);
 });
+
+test('skirmish: 8 cycles, ceasefires before cycles 3 and 6, named AI rivals that talk and propose', async () => {
+  const { Match } = await import('../server/match.js');
+  let t = 1_000_000;
+  const m = new Match({ seed: 7, now: () => t });
+  const h = m.addPlayer('Solo');
+  h.connected = true;
+  m.chooseOrg(h, 'EAC');
+  m.updateSettings(h, { mode: 'skirmish', difficulty: 'hard' });
+  m.start(h);
+  assert.equal(m.players.filter((p) => p.isAI).length, 5, 'solo: five AI rivals');
+  assert.ok(m.players.filter((p) => p.isAI).every((p) => !/ AI$/.test(p.name)), 'AI leaders have names');
+  const ceasefires = new Set();
+  for (let i = 0; i < 3000 && m.phase !== 'finished'; i++) {
+    t += 1000; h.lastSeen = t; m.tick();
+    if (m.phase === 'ceasefire') { ceasefires.add(m.round); m.advancePhase(); }
+  }
+  assert.equal(m.phase, 'finished');
+  assert.ok(m.outcome.endedRound <= 8);
+  if (m.outcome.endedRound === 8) assert.deepEqual([...ceasefires].sort(), [3, 6]);
+  assert.ok(m.messages.some((x) => m.players.find((p) => p.id === x.from)?.isAI), 'AI rivals chat');
+  assert.ok(m.treaties.some((x) => x.parties[1] === 'EAC'), 'AI rivals send proposals to the human');
+});
