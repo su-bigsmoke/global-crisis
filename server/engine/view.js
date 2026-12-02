@@ -106,7 +106,7 @@ export function playerView(match, player) {
       emergency: o.emergency, breaches: o.breaches,
       controlled: Object.values(w.regions).filter((r) => r.controller === id).length,
       funds: own ? o.funds : null,
-      exposure: own ? o.exposure : null,
+      exposure: own ? Math.round(o.exposure) : null,
       objective: { text: ORG_OBJECTIVES[id].text, progress: Math.round(100 * ORG_OBJECTIVES[id].progress(w)) },
       members: match.players.filter((p) => p.org === id).map((p) => p.id),
     };
@@ -171,7 +171,7 @@ export function playerView(match, player) {
       origin: n === org || s.detectedRound ? s.origin : null,
       detectedRound: s.detectedRound, detectedBy: s.detectedBy,
       cure: Math.round(s.cure * 10) / 10, cureCredit: Object.fromEntries(Object.entries(s.cureCredit).map(([k, v]) => [k, Math.round(v)])),
-      cured: s.cured, eradicated: s.eradicated, variants: s.variants ?? 0,
+      cured: s.cured, curedRound: s.curedRound, eradicated: s.eradicated, variants: s.variants ?? 0,
       rollout: s.cured ? Object.fromEntries(Object.entries(s.rollout ?? {}).map(([k, v]) => [k, Math.round(v)])) : null,
       countries: countriesInfected(ob, n), share: Math.round(strainShare(ob, n) * 10) / 10,
     };

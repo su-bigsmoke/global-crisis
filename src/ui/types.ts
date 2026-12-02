@@ -17,7 +17,7 @@ export interface You {
 export interface RegionView {
   id: string; stability: number; infra: number; pressure: number; confidence: number;
   collapsed: boolean; recovery: number; controller: OrgId | null; contested: boolean;
-  controlShare: Record<string, number>; value: number; intel: number;
+  controlShare: Record<string, number>; value: number; intel: number; puppet?: OrgId | null;
   cells: Partial<Record<OrgId, number>> | null;
 }
 
@@ -72,7 +72,8 @@ export interface Outcome {
 export interface View {
   code: string; phase: Phase; round: number; epoch: number; epochName?: string; deadline: number | null;
   paused: boolean; serverNow: number;
-  settings: { orderSeconds: number; aiFill: boolean; hasPassword: boolean; speed?: 'normal' | 'fast' };
+  settings: { orderSeconds: number; aiFill: boolean; hasPassword: boolean; speed?: 'normal' | 'fast';
+    mode?: 'full' | 'skirmish'; difficulty?: 'easy' | 'normal' | 'hard'; cycles?: number; ceasefires?: number[] };
   clock?: { cycleEndsAt: number | null; ceasefireEndsAt: number | null; cycleSeconds: number | null; pausedBy: string | null; pausedAt: number | null; frozenAt: number | null };
   hostId: string; players: PlayerPublic[]; you: You; messages: Message[];
   world?: {
@@ -95,7 +96,13 @@ export interface View {
   reports?: { round: number; text: string }[];
   outcome?: Outcome | null;
   strainChoice?: Partial<Record<OrgId, string>>;
-  standing?: { score: number; parts: Record<string, number>; rank: number; of: number } | null;
+  standing?: {
+    score: number; parts: Record<string, number>; rank: number; of: number;
+    lastCycle?: { round: number; delta: number; parts: Record<string, number> };
+    race?: { org: OrgId; score: number; approx: boolean; me: boolean }[];
+  } | null;
+  missions?: Mission[];
+  missionLog?: { org: OrgId; round: number; text: string; points: number; at: number }[];
   suggestions?: Suggestion[];
 }
 
@@ -112,6 +119,7 @@ export interface StrainView {
   traits?: Record<string, number>; seeded: boolean;
   ep?: number | null; origin?: string | null; detectedRound?: number | null; detectedBy?: OrgId | null;
   cure?: number; cureCredit?: Record<string, number>; cured?: boolean; eradicated?: boolean; countries?: number; share?: number;
+  variants?: number; rollout?: Record<string, number> | null; curedRound?: number | null;
 }
 export interface OutbreakView {
   strains: Record<string, StrainView>;
@@ -121,4 +129,9 @@ export interface OutbreakView {
   progress: number; tickSeconds: number; columns: OrgId[];
   feed: { strain: OrgId; country: string; round: number; at: number }[];
   flights: { strain: OrgId; from: string; to: string; at: number }[];
+}
+
+export interface Mission {
+  id: string; type: string; target: string | null; text: string; points: number;
+  status: 'open' | 'done' | 'failed'; met: boolean; region: string | null;
 }

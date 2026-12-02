@@ -1,4 +1,4 @@
-# GLOBAL CRISIS — rules specification (v0.5.0)
+# GLOBAL CRISIS — rules specification (v0.6.0)
 
 All numbers live in `shared/rules.js` and `server/engine/*`. All organisations and threat mechanics are fictional. The two strains are invented and described only by abstract game statistics (spread, stealth, resilience, disruption); there are no real organisms, methods or attack details.
 
@@ -69,6 +69,20 @@ Every alliance fields an **Intelligence**, a **Medical**, a **Stabilisation** an
 | Agent (network) | Pressure +3, own exposure +1.5 | Lets you organise a cell in that region even without a bordering cell; shields local cells from counterintelligence |
 
 An operation started where **your own team stands** runs 40% faster and lands 25% stronger. Alliance teams are visible to everyone. Agents are visible only to their own network, to alliances with 50+ intelligence in that region, and to anyone with a team in the same region.
+
+### After a cure: rollout, variants, puppet regimes (v0.6)
+
+A finished cure no longer wipes a strain out at once. It **rolls out region by region**: each region's coverage starts at 30 (controlled) or 10, then rises by 14 per cycle plus 1 per 10 infrastructure (half as fast where a network agent stands, 30% as fast in a collapsed region). International assistance adds 35, a medical team standing there 20 per cycle; a network's **Disinformation campaign** (1 CP, 2 funds, 20 s, needs a cell) takes 25 off every cured strain there. Infection in a covered country falls by 6 + 30 × coverage per cycle; below 25% coverage the strain can flare up again.
+
+**Engineer a variant** (network, 2 CP, 8 funds, 45 s, once per match, from the cycle after the cure): the strain is uncured again with cure progress at 80%, coverage everywhere cut by 40%, +1 random trait, +4 evolution points, and it re-emerges near an agent or the strongest cell if it had been wiped out. The variant's growth is reduced by up to 60% where the old cure reached.
+
+**Install a puppet government** (network, 2 CP, 6 funds, 45 s): needs 2 cells and stability under 50 (or a collapse). No alliance can control the region while it holds; the network earns +2 funds a cycle and 3 points per puppet at the end (max 9). A puppet falls to alliance counterintelligence in the region (reputation +3) or when the region reaches stability 70 at a cycle end.
+
+### Match modes, AI rivals and difficulty
+
+- **Full campaign:** 12 cycles, ceasefires before cycles 4, 7 and 10. **Skirmish:** 8 cycles, ceasefires before cycles 3 and 6; the four epochs stretch over the shorter match. "Play solo" on the landing page creates a skirmish.
+- Empty organisations are run by **AI rivals with personalities**: Admiral Vance Hollister (WATO, hawk), Chairwoman Lin Mei-Ra (EAC, strategist), Presidente Aurelio Cruz (SCC, populist), Commissar Oleg Varn (CEC, strongman), The Conductor (FTM, zealot) and Comrade Ash (PLF, revolutionary). All are fictional archetypes. They greet, taunt the human in the lead, react to flashpoints, lost regions and cures in chat, send treaty proposals to human players, accept proposals according to temperament (less willingly from the leader), sometimes denounce a deal with a human who is pulling ahead, and contest the countries of a leading human alliance.
+- **Difficulty:** easy (AI acts every 7–11 s, command points 75% speed), normal (4–7 s, 100%), hard (2.8–4.6 s, 130%).
 
 ### World events
 
@@ -163,7 +177,7 @@ With 7+ humans, one alliance delegate in a two-delegate alliance is secretly mad
 
 ## Victory
 
-**Global outcome** (after round 12, or immediately if 8 regions are collapsed or 65% of the world is infected):
+**Global outcome** (after the last cycle: 12, or 8 in a skirmish; or immediately if 8 regions are collapsed or 65% of the world is infected):
 
 - `coalition` — every seeded strain cured, or world infection 10% or less, **and** crisis index ≤ 46.
 - `crisis` — world infection 35%+, crisis index ≥ 55, or 5+ collapsed regions.
@@ -175,17 +189,21 @@ Crisis index = average regional pressure + 4 × collapsed regions. World infecti
 
 | Alliances | Networks |
 |---|---|
-| Control 0–25 (regions held vs starting regions + 1, capped at 6) + 0–5 (value held vs starting value) | Spread 0–25 (peak countries infected / 100) |
-| Stability of held regions 0–10 | Regions reached 0–10 (peak / 14) |
-| Aligned countries vs start 0–10 | Cell regions 0–10 (/ 9) |
-| Reputation 0–5 | Collapsed regions with cells 0–10 (/ 3) |
-| Cure credit 0–15 (share of all cure research) | Secrecy 0–5; strain still uncured at the end +8 |
-| Global outcome +10 coalition / −10 crisis | Global outcome +10 crisis / −10 coalition |
-| Objective progress 0–15, accords +3 each, breaches −5 each | same |
+| Control 0–25 (regions held vs starting regions + 1, capped at 6) + 0–5 (value held vs starting value) | Spread 0–25 (peak countries infected / 140) |
+| Stability of held regions 0–10 | Regions reached 0–10 (peak / 18) |
+| Aligned countries vs start 0–10 | Cell regions 0–10 (/ 8) |
+| Reputation 0–5 | Turmoil: regions with cells that collapsed or sit at 60+ pressure 0–10 (/ 3) |
+| Cure credit 0–15 (share of all cure research) | Secrecy 0–5; strain still uncured at the end +8; puppet regimes held at the end 3 each, max 9 |
+| Global outcome +10 coalition / −10 crisis | Global outcome +10 crisis / −4 coalition |
+| Objective progress 0–15, missions 0–15, accords +3 each, breaches −5 each | same |
+
+**Missions.** At the start of every cycle each organisation (AI ones too) gets two missions, worth 2–4 points each, scored at the end of the cycle (answering a flashpoint, installing or toppling a puppet regime and cure research pay out the moment they happen). Mission points count up to 15. Alliance missions: take or keep control of a region, raise a region to stability 60, answer a flashpoint first, contribute 8 cure research, win a country, topple a puppet regime. Network missions: open a cell in a region, push a region to pressure 55, spread the strain into a region, install a puppet government, keep the cure rollout in a region under 50%.
+
+**The race.** Everyone sees every organisation's live score; rival networks' scores are rounded to the nearest 5. Each organisation also sees which score parts moved in the last cycle.
 
 **Winner selection** (`server/engine/victory.js`): sort by score, then regions held (networks: regions with 2+ cells), then reputation, then the fixed order WATO, EAC, SCC, CEC, FTM, PLF. The first is the single organisation winner. A negotiated co-winner is named only if the runner-up is within 2 points and has an active public accord with the winner. No other declarations exist, so contradictory victories are impossible.
 
-**Organisation objectives (public):** WATO hold North America and Northern Europe and control 4 regions; EAC control 4 regions with average infrastructure 65+; SCC control 5 regions with average stability 50+; CEC hold Russia and Eastern Europe, the Caucasus and Central Asia, and Western Europe or the Middle East; FTM: its strain reaches 35 countries at its peak; PLF: its strain is present in 8 trade-route regions.
+**Organisation objectives (public):** WATO hold North America and Northern Europe and control 4 regions; EAC control 4 regions with average infrastructure 65+; SCC control 5 regions with average stability 50+; CEC hold Russia and Eastern Europe, the Caucasus and Central Asia, and Western Europe or the Middle East; FTM: hold strongholds (2+ cells, or a puppet regime) in 6 regions at the end; PLF: half for its strain reaching 8 trade-route regions, half for running a puppet regime at the end.
 
 **Individual outcome:** each human has a secret personal objective (hold or stabilise a region, win a country, take part in two unbroken treaties, investigate four regions, keep reputation 65 with no breaches, lead the research on a cure; networks: strain in 30 countries, push a region to 70 pressure, stay below 30 exposure, broker alliance deals, see a region collapse; or the double-agent objective). Completed objectives are listed at the end.
 

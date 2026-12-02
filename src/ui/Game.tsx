@@ -12,6 +12,7 @@ import { cpNow, cycleLeft, fmt, gameNow, nextCpIn, opProgress, opSecondsLeft, us
 import { ACTION_DEFS, targetName, teamGlyph } from './live';
 import type { Team } from './types';
 import { HeadlineBar, WorldEventCard } from './News';
+import { CycleWhy, MissionCards, RaceBar, ScorePop } from './Strategy';
 import { Dock, FloatWindow, WINDOWS, useIsDesktop, useWindows, type Win } from './Dock';
 import { isMuted, onMute, setMuted, sfx } from './sound';
 
@@ -170,7 +171,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
         <div className="top-status">
           <CycleClock view={view} />
           <span className="pill hide-md">Epoch <b>{['I', 'II', 'III', 'IV'][view.epoch - 1]}</b> · {view.epochName}</span>
-          {view.standing && <span className="pill standing" title="Your organisation's current score and rank">#{view.standing.rank}/{view.standing.of} · {Math.round(view.standing.score)} pts</span>}
+          {view.standing && <span className="pill standing" title="Your organisation's current score and rank">#{view.standing.rank}/{view.standing.of} · {Math.round(view.standing.score)} pts<ScorePop view={view} /></span>}
           <span className="pill infection" title="World infection (strains you know about)"><i className="pulse-dot" /> {w.crisis.infection}%</span>
           {w.outbreak.columns.filter((n) => !w.outbreak.strains[n].hidden && w.outbreak.strains[n].detectedRound).map((n) => {
             const s = w.outbreak.strains[n];
@@ -219,6 +220,11 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
                 <li key={p.id}><i className={p.connected ? 'on' : ''} />{p.name}<small>{p.role}</small></li>
               ))}
             </ul>
+          </section>
+          <section className="panel strategy-panel">
+            <RaceBar view={view} />
+            <MissionCards view={view} onFocus={(id) => focusRegion(id)} />
+            <CycleWhy view={view} />
           </section>
           <section className="panel">
             <div className="eyebrow">{org?.kind === 'alliance' ? `Controlled regions (${ownRegions.length})` : `Cell network (${ownCells.length} regions)`}</div>
@@ -344,14 +350,14 @@ function CycleClock({ view }: { view: View }) {
   const total = view.phase === 'ceasefire' ? 60 : view.clock?.cycleSeconds ?? 150;
   const frac = left == null ? 0 : Math.max(0, Math.min(1, left / total));
   const cease = view.phase === 'ceasefire';
-  const nextCease = (CEASEFIRE_CYCLES as number[]).find((c) => c > view.round);
+  const nextCease = (view.settings.ceasefires ?? (CEASEFIRE_CYCLES as number[])).find((c) => c > view.round);
   const tag = view.phase === 'finished' ? 'FINAL' : view.paused ? 'PAUSED' : cease ? 'CEASEFIRE' : 'LIVE';
   return (
     <span className={`pill cycle-clock ${tag.toLowerCase()} ${left != null && left <= 15 && !cease ? 'urgent' : ''}`}
       title={nextCease && !cease ? `Ceasefire before cycle ${nextCease}` : undefined} data-guide="clock">
       <i className="phase-dot" />
       <b className="phase-tag">{tag}</b>
-      <span>Cycle <b>{view.round}</b>/{ROUNDS}</span>
+      <span>Cycle <b>{view.round}</b>/{view.settings.cycles ?? ROUNDS}</span>
       <span className="clock-time"><Icon name="clock" /> {fmt(left)}</span>
       <span className="clock-bar"><i style={{ width: `${frac * 100}%` }} /></span>
     </span>

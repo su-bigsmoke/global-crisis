@@ -81,6 +81,21 @@ export function Lobby({ view, geo, act, leave }: { view: View; geo: WorldGeo | n
           <p className="muted small">{view.settings.hasPassword ? 'Password protected. Share the password separately.' : 'Anyone with the code can join.'}</p>
           <div className="eyebrow">Match settings</div>
           <div className="field">
+            <label htmlFor="lm">Mode</label>
+            <select id="lm" disabled={!isHost} value={view.settings.mode ?? 'full'} onChange={(e) => act('settings', { mode: e.target.value })}>
+              <option value="full">Full campaign · 12 cycles</option>
+              <option value="skirmish">Skirmish · 8 cycles, best for 1–3 players</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="ld">AI rivals</label>
+            <select id="ld" disabled={!isHost} value={view.settings.difficulty ?? 'normal'} onChange={(e) => act('settings', { difficulty: e.target.value })}>
+              <option value="easy">Easy · slower, gentler rivals</option>
+              <option value="normal">Normal</option>
+              <option value="hard">Hard · faster, more ruthless rivals</option>
+            </select>
+          </div>
+          <div className="field">
             <label htmlFor="ls">Game speed</label>
             <select id="ls" disabled={!isHost} value={view.settings.speed ?? 'normal'} onChange={(e) => act('settings', { speed: e.target.value })}>
               <option value="normal">Standard · 2½-minute cycles (about 35 min)</option>
@@ -90,7 +105,7 @@ export function Lobby({ view, geo, act, leave }: { view: View; geo: WorldGeo | n
           <label className="check"><input type="checkbox" disabled={!isHost} checked={view.settings.aiFill} onChange={(e) => act('settings', { aiFill: e.target.checked })} /> AI delegates for empty organisations</label>
           <div className="rules-brief">
             <b>Match format</b>
-            <span>Real time · 12 cycles · command points refill continuously · operations take time and show on the map · field teams to move · flashpoints to answer · 60-second ceasefires before cycles 4, 7 and 10 · the host can pause.</span>
+            <span>{(view.settings.mode ?? 'full') === 'skirmish' ? 'Skirmish · 8 cycles' : 'Full campaign · 12 cycles'} · empty seats go to AI rivals with their own leaders, who chat, bargain and betray (so you can play solo) · command points refill continuously · operations take time and show on the map · field teams to move · flashpoints to answer · 60-second ceasefires before cycles {(view.settings.ceasefires ?? [4, 7, 10]).join(', ')} · the host can pause.</span>
           </div>
           {isHost ? (
             <button className="primary wide" disabled={!view.settings.aiFill && humans.length < 6} onClick={() => act('start')}>

@@ -52,7 +52,7 @@
       "tagline": "Fragmented transnational revolutionary network",
       "doctrine": "Rival fictional revolutionary committees competing for legitimacy. Strong in cities and along trade corridors; prone to internal splits.",
       "strengths": ["Urban organisation", "Propaganda", "Infiltration"],
-      "bonus": {"action": "agitate", "effect": "Agitation in regions on a trade route adds +4 pressure, and half of its cells survive counterintelligence."},
+      "bonus": {"action": "agitate", "effect": "Agitation in regions on a trade route adds +4 pressure, 70% of its cells survive counterintelligence, and smuggling pays +2 funds every round."},
       "factions": ["Committee of the Ports", "Workers' Vanguard Assembly", "Clandestine Liaison Bureau"]
     }
   ]

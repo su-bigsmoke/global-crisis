@@ -26,10 +26,10 @@ export function Landing({ act, onSession }: { act: Act; onSession: (s: Session) 
 
   const remember = () => { try { localStorage.setItem('gc.name', name.trim()); } catch { /* ignore */ } };
 
-  const create = async () => {
+  const create = async (solo = false) => {
     setBusy(true);
     remember();
-    const r = await act('create', { name, password: password || undefined, orderSeconds: seconds, aiFill });
+    const r = await act('create', { name, password: password || undefined, orderSeconds: seconds, aiFill: solo ? true : aiFill, mode: solo ? 'skirmish' : undefined });
     if (r.ok) onSession({ code: r.code as string, token: r.token as string });
     setBusy(false);
   };
@@ -78,7 +78,8 @@ export function Landing({ act, onSession }: { act: Act; onSession: (s: Session) 
             </div>
           </div>
           <label className="check"><input type="checkbox" checked={aiFill} onChange={(e) => setAiFill(e.target.checked)} /> AI delegates fill empty organisations</label>
-          <button className="primary wide" disabled={busy || !name.trim()} onClick={create}>Create match <Icon name="chevron" /></button>
+          <button className="primary wide" disabled={busy || !name.trim()} onClick={() => create()}>Create match <Icon name="chevron" /></button>
+          <button className="secondary wide solo-btn" disabled={busy || !name.trim()} onClick={() => create(true)}>Play solo against AI rivals · skirmish <Icon name="chevron" /></button>
         </section>
         <section className="panel entry">
           <div className="eyebrow">Join existing match</div>

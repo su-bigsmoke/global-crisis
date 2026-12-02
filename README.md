@@ -1,4 +1,4 @@
-# GLOBAL CRISIS — v0.5.0
+# GLOBAL CRISIS — v0.6.0
 
 A browser-based, real-time multiplayer geopolitical strategy and social-deduction game played on an accurate map of Earth. Four fictional alliances and two fictional transnational networks compete over 22 real-world strategic regions through diplomacy, secret treaties and double agents, while each network spreads and evolves its own invented strain and the alliances race to detect, quarantine and cure it.
 
@@ -8,6 +8,8 @@ All organisations, factions and threat mechanics are fictional and abstract.
 - Regions, country classification, alliance membership, data source and licence: [`docs/GEOGRAPHY.md`](docs/GEOGRAPHY.md)
 
 ## What is in this version
+
+New in 0.6 — strategy and small games, from the second playtest. Networks keep playing after a cure: the cure rolls out region by region, networks fight it with disinformation, engineer one variant, or take over unstable regions as puppet regimes (a second way to win). Strategy is visible: region values as stars on the map, two missions per cycle with map markers, a live score race, floating score changes and a per-cycle breakdown, and a "How you win" briefing. Small games and solo: an 8-cycle skirmish mode, a one-click solo game, three difficulty levels, and AI rivals with named leaders and temperaments who chat, bargain, taunt, betray and gang up on the leader.
 
 New in 0.5 — immersion, from the first playtest. A breaking-news bar with tabloid headlines that interrupts for big stories (click to jump the map there); fictional world events as set pieces with a full-screen card, map effects, screen shake and a decision or a summit vote; synthesised sound effects with a mute button; a labelled command dock with unread badges that opens draggable floating windows instead of hidden tabs (keys 1–5); a layer switcher with icons and hover explanations; more to do: command points cap 6 and refill every 45 s, three operations at once, a rapid response team for alliances and a third agent for networks.
 
@@ -37,7 +39,7 @@ Requires Node.js 20+ (22 recommended).
 ```bash
 npm install
 npm run dev        # Vite on :5173 (proxies Socket.IO) + server on :3000
-npm test           # 58 tests including a scripted real-time match
+npm test           # 64 tests including a scripted real-time match
 npm run build && npm start   # production-like on http://localhost:3000
 ```
 

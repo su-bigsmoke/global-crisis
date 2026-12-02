@@ -94,9 +94,13 @@ export function Briefing({ view, onTour, onSkip }: { view: View; onTour: () => v
             ? 'Your two agents travel border to border. Wherever they stand you can organise cells, and they shield local cells from counterintelligence.'
             : 'Intelligence, medical and stabilisation teams travel border to border and work wherever they stand. Operations next to your own team run 40% faster.'}</li>
           <li><b>Answer flashpoints.</b> Crises pop up on the map with a countdown. {isNet ? 'Unanswered ones pay any agent nearby.' : 'The first alliance to send the right team, or run the matching operation there, wins influence and reputation.'}</li>
-          <li><b>Talk.</b> Diplomacy never stops. Ceasefires before cycles 4, 7 and 10 freeze operations for 60 seconds of pure negotiation.</li>
+          <li><b>Talk.</b> Diplomacy never stops. Ceasefires before cycles {(view.settings.ceasefires ?? [4, 7, 10]).join(', ').replace(/, (\d+)$/, ' and $1')} freeze operations for 60 seconds of pure negotiation.</li>
         </ol>
-        <p className="small muted">12 cycles of {Math.round((view.clock?.cycleSeconds ?? 150) / 60 * 10) / 10} minutes. {isNet ? 'Your strain spreads every few seconds; spend evolution points whenever you have them.' : 'The outbreak spreads every few seconds; hidden strains only appear once detected.'}</p>
+        <b className="brief-sub">How you win</b>
+        <p className="small brief-win">{isNet
+          ? 'Points come from how far your strain reached, your cell network, turmoil, puppet regimes and your missions. A cure is not the end: fight the rollout with disinformation, engineer a variant, or take over unstable regions as puppet states.'
+          : 'Points come mainly from the regions you control (their value shows as stars on the map), plus stability, aligned countries, cure credit and your missions. The race panel on the left shows who is ahead.'}</p>
+        <p className="small muted">{view.settings.cycles ?? 12} cycles of {Math.round((view.clock?.cycleSeconds ?? 150) / 60 * 10) / 10} minutes. {isNet ? 'Your strain spreads every few seconds; spend evolution points whenever you have them.' : 'The outbreak spreads every few seconds; hidden strains only appear once detected.'}</p>
         <div className="brief-actions">
           <button className="primary" onClick={onTour}>Guide me through the first cycles <Icon name="chevron" /></button>
           <button className="ghost" onClick={onSkip}>I know how to play</button>
@@ -190,6 +194,12 @@ function advisorTips(view: View, c: GuideControls, secondsLeft: number | null): 
   const me = view.you.org as OrgId;
   const isNet = ORG[me]?.kind === 'network';
   const tips: Tip[] = [];
+  const ownStrain = isNet ? w.outbreak.strains[me] : null;
+  if (ownStrain?.cured && !ownStrain.eradicated) {
+    tips.push({ id: `cured-${view.round}`, tone: 'warn', text: `${ownStrain.name} was cured, but you are not out: fight the rollout with disinformation, engineer a variant, or install puppet governments.`, action: () => c.setTab('outbreak'), actionLabel: 'Options' });
+  }
+  const unstable = isNet ? Object.values(w.regions).find((r) => !r.puppet && (r.cells?.[me] ?? 0) >= 2 && (r.stability < 50 || r.collapsed)) : null;
+  if (unstable) tips.push({ id: `puppet-${unstable.id}-${view.round}`, tone: 'info', text: `${REGION[unstable.id].name} is unstable and you hold 2+ cells: you can install a puppet government there.`, action: () => c.focusRegion(unstable.id), actionLabel: 'Go' });
   const idle = view.phase === 'live' && !view.paused && view.you.cp >= view.you.cpMax - 0.05 && !view.you.running;
   if (idle) {
     tips.push({ id: `cp-${view.round}-${Math.floor((secondsLeft ?? 0) / 40)}`, tone: 'warn', text: `Command points are full and nothing is running: points you do not spend are wasted.`, action: () => glow('recs'), actionLabel: 'Ideas' });

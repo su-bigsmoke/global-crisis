@@ -66,10 +66,11 @@ io.on('connection', (socket) => {
     }
   });
 
-  on('create', ({ name, password, orderSeconds, aiFill }) => {
+  on('create', ({ name, password, orderSeconds, aiFill, mode }) => {
     if (matches.size >= MAX_MATCHES) throw new Error('The server is at capacity. Try again later.');
     let match;
     do { match = new Match({ password, orderSeconds, aiFill: aiFill !== false }); } while (matches.has(match.code));
+    if (mode === 'skirmish') match.settings.mode = 'skirmish';
     matches.set(match.code, match);
     const player = match.addPlayer(name);
     attach(socket, match, player);

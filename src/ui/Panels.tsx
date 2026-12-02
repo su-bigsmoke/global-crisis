@@ -45,6 +45,12 @@ function fundsCost(view: View, action: string) {
 function requirement(view: View, action: string, target: string | null): string {
   const w = view.world;
   const me = view.you.org as OrgId;
+  if (w && action === 'variant') {
+    const s = w.outbreak.strains[me];
+    if (!s?.cured) return 'Only once your strain has been cured.';
+    if ((s.variants ?? 0) >= 1) return 'Your strain has already produced its variant.';
+    if ((s.curedRound ?? view.round) >= view.round) return 'The cure is too fresh: wait for the next cycle.';
+  }
   if (!w || !target) return '';
   const def = ACTION_DEFS[action];
   if (def.target === 'region') {
@@ -65,6 +71,15 @@ function requirement(view: View, action: string, target: string | null): string 
       if (r.controller !== me && (r.controlShare?.[me] ?? 0) < 20) return 'Needs control of the region or 20% influence in it.';
     }
     if (action === 'lift' && !w.outbreak.quarantine[target]) return 'This region is not under quarantine.';
+    if (action === 'disinfo') {
+      if (mine < 1) return 'You need a cell here first.';
+      if (!Object.values(w.outbreak.strains).some((s) => s.cured)) return 'There is no cure to fight yet.';
+    }
+    if (action === 'puppet') {
+      if (r.puppet) return `${r.puppet} already runs a puppet regime here.`;
+      if (mine < 2) return `Needs 2 cells here (you have ${mine}).`;
+      if (r.stability >= 50 && !r.collapsed) return `Too stable (${r.stability}): needs stability under 50 or a collapse. Agitate first.`;
+    }
   }
   if (def.target === 'country') {
     const c = COUNTRY[target];
@@ -642,6 +657,17 @@ export function OutbreakPanel({ view, act, focusRegion }: { view: View; act: Act
             })}
           </div>
           <p className="small muted">Evolution points come from infected countries and collapsed regions and can be spent at any moment.</p>
+          {own.cured && (
+            <div className="postcure">
+              <b>Your strain was cured. You are not out.</b>
+              <ul>
+                <li><b>Fight the rollout:</b> run a Disinformation campaign where you hold cells; uncovered countries flare up again.</li>
+                <li><b>Engineer a variant</b> (Operations, once per match, from the cycle after the cure): cure back to 80%, rollout cut.</li>
+                <li><b>Take power:</b> Install a puppet government in unstable regions where you hold 2 cells. Each one scores, pays and blocks alliance control.</li>
+              </ul>
+              <RolloutList view={view} strain={me} focusRegion={focusRegion} />
+            </div>
+          )}
         </div>
       )}
 
@@ -660,6 +686,8 @@ export function OutbreakPanel({ view, act, focusRegion }: { view: View; act: Act
             <div className="cure-bar"><div className="meter-track"><i className="cure-fill" style={{ width: `${(100 * (s.cure ?? 0)) / CURE_NEEDED}%` }} /></div><b>{s.cured ? 'Cured' : `${Math.round(s.cure ?? 0)}%`}</b></div>
             {credit.length > 0 && <small className="muted">Research credit: {credit.map(([a, v]) => `${a} ${v}`).join(' · ')}</small>}
             {!isNet && !s.cured && <ActionList view={view} targetType="strain" target={n} act={act} heading="Cure research" />}
+            {s.cured && !s.eradicated && <RolloutList view={view} strain={n} focusRegion={focusRegion} />}
+            {(s.variants ?? 0) > 0 && <small className="variant-tag">Variant: the old cure gives partial immunity where it reached.</small>}
           </div>
         );
       })}
@@ -672,5 +700,27 @@ export function OutbreakPanel({ view, act, focusRegion }: { view: View; act: Act
       </>}
       {!isNet && <p className="small muted">Quarantine a region from its inspector: it cuts spread by 70% but halves your income from it and erodes public confidence.</p>}
     </section>
+  );
+}
+
+/** Cure rollout by region: lowest coverage first (where the strain can still flare up). */
+function RolloutList({ view, strain, focusRegion }: { view: View; strain: string; focusRegion: (id: string) => void }) {
+  const s = view.world?.outbreak.strains[strain];
+  if (!s?.rollout) return null;
+  const inf = (id: string) => REGION[id].members.reduce((m, c) => Math.max(m, view.world!.outbreak.infection[c]?.[view.world!.outbreak.columns.indexOf(strain as OrgId)] ?? 0), 0);
+  const rows = Object.entries(s.rollout).filter(([id]) => inf(id) >= 0.5).sort((a, b) => a[1] - b[1]).slice(0, 6);
+  const avg = Math.round(Object.values(s.rollout).reduce((a, b) => a + b, 0) / Math.max(1, Object.keys(s.rollout).length));
+  return (
+    <div className="rollout">
+      <div className="rollout-head"><b>Cure rollout</b><span>{avg}% average</span></div>
+      <p className="small muted">Coverage rises on its own; assistance (+35) and medical teams speed it up; disinformation (−25) sets it back. Below 25% the strain can flare up again.</p>
+      {rows.length ? rows.map(([id, v]) => (
+        <button key={id} className="rollout-row" onClick={() => focusRegion(id)}>
+          <span>{REGION[id].name}</span>
+          <span className="meter-track"><i style={{ width: `${v}%`, background: v < 25 ? 'var(--bad)' : v < 60 ? 'var(--warn)' : 'var(--good)' }} /></span>
+          <em>{v}%</em>
+        </button>
+      )) : <p className="small muted">No infected region left.</p>}
+    </div>
   );
 }

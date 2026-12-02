@@ -80,8 +80,33 @@ export const LiveLayer = memo(function LiveLayer({ view, px, deploy, hover, onTe
     );
   }
 
+  const regions = view.world?.regions ?? {};
+  const missionRegions = new Map((view.missions ?? []).filter((m) => m.status === 'open' && m.region).map((m) => [m.region!, m]));
   return (
     <g className="live-layer">
+      {/* What each region is worth, who holds it, puppet regimes and mission targets. */}
+      <g pointerEvents="none" className="value-layer">
+        {Object.values(regions).map((r) => {
+          const c = REGION_CENTROIDS[r.id];
+          if (!c) return null;
+          const y = c[1] - 24 * px;
+          const color = r.puppet ? orgColor(r.puppet) : r.controller ? orgColor(r.controller) : '#8da2bd';
+          const w = 30 * px;
+          const ms = missionRegions.get(r.id);
+          return (
+            <g key={r.id}>
+              {ms && (
+                <g className={`mission-ring ${ms.met ? 'met' : ''}`}>
+                  <circle cx={c[0]} cy={c[1]} r={34 * px} fill="none" stroke={ms.met ? '#4bc69a' : '#ffd166'} strokeWidth={2 * px} strokeDasharray={`${7 * px} ${5 * px}`} className="spin" style={{ transformOrigin: `${c[0]}px ${c[1]}px` }} />
+                  <text x={c[0]} y={c[1] + 48 * px} fontSize={10 * px} textAnchor="middle" className="map-label strong" fill={ms.met ? '#8ff0c8' : '#ffd98a'}>MISSION +{ms.points}</text>
+                </g>
+              )}
+              <rect x={c[0] - w / 2} y={y - 8 * px} width={w} height={14 * px} rx={7 * px} fill="rgba(7,12,20,0.82)" stroke={color} strokeWidth={1.1 * px} />
+              <text x={c[0]} y={y + 2.6 * px} fontSize={9.5 * px} textAnchor="middle" fill={color} fontWeight={800}>{r.puppet ? '♛' : '★'}{r.value}</text>
+            </g>
+          );
+        })}
+      </g>
       {/* Operations: a ring fills while the operation runs; it flashes when it lands. */}
       <g pointerEvents="none">
         {ops.map((o) => {
