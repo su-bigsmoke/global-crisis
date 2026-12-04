@@ -15,11 +15,12 @@ import { HeadlineBar, WorldEventCard } from './News';
 import { CycleWhy, MissionCards, ScorePop } from './Strategy';
 import { Emblem, FactionStandings, FactionsPanel, named, nick } from './Factions';
 import { Dock, FloatWindow, WINDOWS, useIsDesktop, useWindows, type Win } from './Dock';
+import { SosPanel, criticalCount } from './Sos';
 import { isMuted, onMute, setMuted, sfx } from './sound';
 
 const STRAIN_COLOR = STRAIN_COLORS as Record<string, string>;
 
-export type Tab = 'situation' | 'outbreak' | 'diplomacy' | 'intelligence' | 'operations' | 'objectives' | 'factions';
+export type Tab = 'situation' | 'outbreak' | 'diplomacy' | 'intelligence' | 'operations' | 'objectives' | 'factions' | 'sos';
 const LAYER_INFO: Record<string, { icon: string; text: string; legend: string }> = {
   outbreak: { icon: 'pulse', text: 'Where each known strain has spread, with hotspots and quarantines.', legend: 'linear-gradient(90deg,#2a1c22,#c23a4a,#ff6b6b)' },
   political: { icon: 'flag', text: 'Which alliance each country leans to, and contested ground.', legend: 'linear-gradient(90deg,#4f8df7,#e0a23c,#3cc7a8,#c264ff)' },
@@ -156,10 +157,12 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
   const idle = view.phase === 'live' && !view.paused && view.you.cp >= view.you.cpMax - 0.05 && !view.you.running;
   const isNet = org?.kind === 'network';
   const evolvable = isNet && (w.outbreak.strains[myOrg]?.ep ?? 0) >= 4;
+  const sosCount = guideOn ? criticalCount(view) : 0;
   const badges: Partial<Record<Win, number | boolean>> = {
     diplomacy: incoming > seenTreaties ? incoming : 0,
     operations: idle,
     outbreak: evolvable,
+    sos: sosCount > 0 ? sosCount : false,
   };
   const toggleDeploy = useCallback((t: Team) => {
     if (view.phase !== 'live' || view.paused) return;
@@ -179,6 +182,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
           : t === 'operations' ? <OperationsPanel view={view} act={act} focusRegion={panToTeam} deploy={deploy} onDeploy={toggleDeploy} />
             : t === 'objectives' ? <ObjectivesPanel view={view} />
             : t === 'factions' ? <FactionsPanel view={view} focus={factionFocus} onFocusRegion={focusRegion} />
+            : t === 'sos' ? <SosPanel view={view} act={act} focusRegion={focusRegion} />
               : <SituationPanel view={view} selection={selection} act={act} onSelect={select} focusRegion={focusRegion} />
   );
 
@@ -193,7 +197,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
           <Emblem org={myOrg} size={34} ring />
           <span><b style={{ color: org?.color }}>{nick(myOrg)}</b><small>{view.you.role}{view.you.doubleAgent && !view.you.exposed ? ` · secretly ${nick(view.you.doubleAgent.network)}` : ''}</small></span>
         </button>
-        {!desktop && <Dock open={showRight ? [tab as Win] : []} onToggle={toggleSection} badges={badges} />}
+        {!desktop && <Dock open={showRight ? [tab as Win] : []} onToggle={toggleSection} badges={badges} guideOn={guideOn} />}
         <ResourceBar view={view} guideOn={guideOn} />
         <div className="top-status">
           <CycleClock view={view} />
@@ -287,11 +291,11 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
           {desktop && !showLeft && <button className="edge-handle left" onClick={() => setShowLeft(true)} title="Show standings, missions and your regions"><Icon name="chevron" size={13} /><span>Standings</span></button>}
           {desktop && !showRight && <button className="edge-handle right" onClick={() => { setTab('situation'); setShowRight(true); }} title="Show the regions list and details"><span>Regions</span><Icon name="chevron" size={13} /></button>}
           <HeadlineBar events={events} onJump={jump} />
-          {desktop && <Dock open={wins.open} onToggle={toggleSection} badges={badges} />}
-          {desktop && wins.open.map((id, i) => {
+          {desktop && <Dock open={wins.open} onToggle={toggleSection} badges={badges} guideOn={guideOn} />}
+          {desktop && wins.open.filter((id) => guideOn || id !== 'sos').map((id, i) => {
             const def = WINDOWS.find((x) => x.id === id)!;
             return (
-              <FloatWindow key={id} id={id} title={def.label === 'Intel' ? 'Intelligence' : def.label} icon={def.icon}
+              <FloatWindow key={id} id={id} title={def.label === 'Intel' ? 'Intelligence' : def.label === 'SOS' ? 'SOS · Critical Regions' : def.label} icon={def.icon}
                 index={WINDOWS.indexOf(def)} z={i} onClose={() => wins.close(id)} onFront={() => wins.front(id)}>
                 {renderSection(id)}
               </FloatWindow>
