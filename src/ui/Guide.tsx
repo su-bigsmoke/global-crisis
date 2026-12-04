@@ -92,8 +92,8 @@ export function Briefing({ view, onTour, onSkip }: { view: View; onTour: () => v
           <li><b>Command points refill.</b> You get one every {Math.round(view.you.cpSeconds)} seconds (up to {view.you.cpMax}). Spend them on operations: click a region or country on the map.</li>
           <li><b>Operations take time.</b> Each one runs for 10–45 seconds and lands when its bar fills, visible on the map. Three at a time; cancel in the first 5 seconds for a refund.</li>
           <li><b>Move your field teams.</b> {isNet
-            ? 'Your two agents travel border to border. Wherever they stand you can organise cells, and they shield local cells from counterintelligence.'
-            : 'Intelligence, medical and stabilisation teams travel border to border and work wherever they stand. Operations next to your own team run 40% faster.'}</li>
+            ? 'Your three agents travel border to border. Wherever they stand you can organise cells, and they shield local cells from counterintelligence.'
+            : 'Intelligence, medical, stabilisation and rapid response teams travel border to border and work wherever they stand. Operations next to your own team run 40% faster.'}</li>
           <li><b>Answer flashpoints.</b> Crises pop up on the map with a countdown. {isNet ? 'Unanswered ones pay any agent nearby.' : 'The first alliance to send the right team, or run the matching operation there, wins influence and reputation.'}</li>
           <li><b>Talk.</b> Diplomacy never stops. Ceasefires before cycles {(view.settings.ceasefires ?? [4, 7, 10]).join(', ').replace(/, (\d+)$/, ' and $1')} freeze operations for 60 seconds of pure negotiation.</li>
         </ol>
@@ -136,9 +136,12 @@ function allianceSteps(view: View, c: GuideControls, seen: Record<string, unknow
     { id: 'talk', title: 'Open a channel', done: view.messages.some((m) => m.from === view.you.id) || (view.treaties ?? []).some((t) => t.proposer === me),
       text: 'Alliances rarely win alone. Message another organisation or propose a pact: intelligence sharing and joint operations pay off fast.',
       show: () => { c.setTab('diplomacy'); setTimeout(() => glow('tab-diplomacy'), 100); }, showLabel: 'Open Diplomacy' },
+    { id: 'locate', title: 'Locate a field team', done: !!seen.locate,
+      text: 'Click any team in the strip on the map (or in Operations) to pan straight to its region.',
+      show: () => glow('team-strip'), showLabel: 'Show team strip' },
     { id: 'team', title: 'Deploy a field team', done: (view.teams ?? []).some((t) => t.mine && !!t.dest) || !!seen.team,
-      text: `Your teams work wherever they stand. Send your stabilisation team to ${risky ? REGION[risky.id].name : 'a fragile region'}: select the region and press Send in Field teams, or click the team on the map and then the destination.`,
-      show: () => { if (risky) c.focusRegion(risky.id); setTimeout(() => glow('teams'), 300); }, showLabel: 'Show me' },
+      text: `Your teams work wherever they stand. Send your stabilisation team to ${risky ? REGION[risky.id].name : 'a fragile region'}: press the send icon in the team strip (or Move in Operations), then click the region — or press Send in Field teams.`,
+      show: () => { if (risky) c.focusRegion(risky.id); setTimeout(() => { glow('teams'); glow('team-strip'); }, 300); }, showLabel: 'Show me' },
   ];
   const fp = (view.flashpoints ?? []).find((f) => f.status === 'open');
   if (fp || seen.flash) {
@@ -181,9 +184,12 @@ function networkSteps(view: View, c: GuideControls, seen: Record<string, unknown
     { id: 'deal', title: 'Make a quiet deal', done: (view.treaties ?? []).some((t) => t.proposer === me) || view.messages.some((m) => m.from === view.you.id),
       text: 'Alliances can secretly agree to look away. A secret non-aggression pact with an alliance keeps its investigators off your cells.',
       show: () => { c.setTab('diplomacy'); setTimeout(() => glow('tab-diplomacy'), 100); }, showLabel: 'Open Diplomacy' },
+    { id: 'locate', title: 'Locate a field agent', done: !!seen.locate,
+      text: 'Click any agent in the strip on the map (or in Operations) to pan straight to its region.',
+      show: () => glow('team-strip'), showLabel: 'Show agent strip' },
     { id: 'team', title: 'Move a field agent', done: (view.teams ?? []).some((t) => t.mine && !!t.dest) || !!seen.team,
-      text: `Agents let you organise cells wherever they stand and hide local cells from counterintelligence. Send one${frontier ? ` to ${REGION[frontier].name}` : ' to a new region'}, then organise a cell there.`,
-      show: () => { if (frontier) c.focusRegion(frontier); setTimeout(() => glow('teams'), 300); }, showLabel: 'Show me' },
+      text: `Agents let you organise cells wherever they stand and hide local cells from counterintelligence. Press the send icon on an agent in the strip (or Move in Operations) and click${frontier ? ` ${REGION[frontier].name}` : ' a new region'}, then organise a cell there.`,
+      show: () => { if (frontier) c.focusRegion(frontier); setTimeout(() => { glow('teams'); glow('team-strip'); }, 300); }, showLabel: 'Show me' },
   ];
 }
 

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Act } from './App';
-import type { Order, OrgId, Selection, Treaty, View } from './types';
-import { cpNow, gameNow, nextCpIn, opProgress, opSecondsLeft, teamPosition, useNow } from './clock';
+import type { Order, OrgId, Selection, Team, Treaty, View } from './types';
+import { cpNow, gameNow, nextCpIn, opProgress, opSecondsLeft, teamCurrentRegion, teamPosition, useNow } from './clock';
 import { FactionTag, named, nick } from './Factions';
 import { actionRegion, answers, myTeamIn, opSeconds, targetName, teamGlyph, teamHelp, travelSeconds } from './live';
 import { COUNTRY, ORG, ORGS, REGION, REGIONS, ROUTES, flag, orgColor, regionInfection } from './data';
@@ -163,8 +163,10 @@ export function RunningOp({ view, op, act, now }: { view: View; op: Order; act: 
   );
 }
 
-/** Your field teams, with a "send here" button for the given region. */
-export function TeamDeploy({ view, region, act, compact }: { view: View; region: string; act: Act; compact?: boolean }) {
+/** Your field teams, with a "send here" button for the given region and click-to-pan to their location. */
+export function TeamDeploy({ view, region, act, compact, focusRegion }: {
+  view: View; region: string; act: Act; compact?: boolean; focusRegion?: (id: string) => void;
+}) {
   const now = useNow(1000);
   const teams = (view.teams ?? []).filter((t) => t.mine);
   const here = (view.teams ?? []).filter((t) => !t.mine && !t.dest && t.region === region);
@@ -180,13 +182,18 @@ export function TeamDeploy({ view, region, act, compact }: { view: View; region:
         const going = t.dest === region;
         const eta = travelSeconds(view, pos.moving ? (pos.t < 0.5 ? pos.from : pos.to) : t.region, region, t.kind);
         const wanted = fp && answers(t.kind, fp);
+        const currentReg = teamCurrentRegion(view, t, now);
+        const status = at ? 'Here now' : going ? `Arriving in ${pos.eta}s` : t.dest ? `En route to ${REGION[t.dest].name} (${pos.eta}s)` : `In ${REGION[t.region].name}`;
         return (
           <div key={t.id} className={`team-row ${wanted ? 'wanted' : ''}`}>
-            <b className="team-glyph" style={{ background: orgColor(t.org) }}>{teamGlyph(t)}</b>
-            <div><b>{t.label}</b>
-              <small>{at ? 'Here now' : going ? `Arriving in ${pos.eta}s` : t.dest ? `En route to ${REGION[t.dest].name} (${pos.eta}s)` : `In ${REGION[t.region].name}`}
-                {!compact && !at && !going ? ` · ${eta}s away` : ''}{wanted ? ' · answers the flashpoint here' : ''}</small>
-            </div>
+            <button type="button" className="team-locate" disabled={!focusRegion} title={focusRegion ? `Pan map to ${REGION[currentReg].name}` : undefined}
+              onClick={() => focusRegion?.(currentReg)}>
+              <b className="team-glyph" style={{ background: orgColor(t.org) }}>{teamGlyph(t)}</b>
+              <span>
+                <b>{t.label}</b>
+                <small>{status}{!compact && !at && !going ? ` · ${eta}s away` : ''}{wanted ? ' · answers the flashpoint here' : ''}</small>
+              </span>
+            </button>
             {!at && !going && <button className={wanted ? 'primary small' : 'secondary small'} disabled={view.phase !== 'live' || view.paused}
               onClick={() => act('move', { team: t.id, region })}>Send · {eta}s</button>}
           </div>
@@ -279,7 +286,7 @@ export function SituationPanel({ view, selection, act, onSelect, focusRegion }: 
             <ActionList view={view} targetType="country" target={c.id} act={act} heading={`Operations in ${c.name}`} />
             {c.region && <FlashpointCard view={view} region={c.region} />}
             {c.region && <ActionList view={view} targetType="region" target={c.region} act={act} heading={`Operations in the region: ${REGION[c.region].name}`} />}
-            {c.region && <TeamDeploy view={view} region={c.region} act={act} compact />}
+            {c.region && <TeamDeploy view={view} region={c.region} act={act} compact focusRegion={focusRegion} />}
           </>
         )}
       </section>
@@ -340,7 +347,7 @@ export function SituationPanel({ view, selection, act, onSelect, focusRegion }: 
         })}
       </ul>
       <ActionList view={view} targetType="region" target={r.id} act={act} />
-      <TeamDeploy view={view} region={r.id} act={act} />
+      <TeamDeploy view={view} region={r.id} act={act} focusRegion={focusRegion} />
     </section>
   );
 }
@@ -516,7 +523,9 @@ export function IntelligencePanel({ view, focusRegion }: { view: View; focusRegi
 }
 
 // ================================================================== operations
-export function OperationsPanel({ view, act }: { view: View; act: Act }) {
+export function OperationsPanel({ view, act, focusRegion, deploy, onDeploy }: {
+  view: View; act: Act; focusRegion?: (id: string) => void; deploy?: Team | null; onDeploy?: (t: Team) => void;
+}) {
   const now = useNow(500);
   const me = view.you.org!;
   const orders = (view.orders ?? []).filter((o) => !o.done);
@@ -545,22 +554,35 @@ export function OperationsPanel({ view, act }: { view: View; act: Act }) {
         {allies.slice(0, 6).map((o) => <RunningOp key={o.id} view={view} op={o} act={act} now={now} />)}
       </>}
       {myTeams.length > 0 && <>
-        <div className="eyebrow">Your field teams</div>
+        <div className="eyebrow">{isAlliance ? 'Your field teams' : 'Your field agents'}</div>
         {myTeams.map((t) => {
           const pos = teamPosition(view, t, now);
           const fp = fps.find((f) => answers(t.kind, f));
+          const currentReg = teamCurrentRegion(view, t, now);
+          const picked = deploy?.id === t.id;
           return (
-            <div key={t.id} className="team-row">
-              <b className="team-glyph" style={{ background: orgColor(t.org) }}>{teamGlyph(t)}</b>
-              <div><b>{t.label}</b><small>{t.dest ? `→ ${REGION[t.dest].name} in ${pos.eta}s` : `In ${REGION[t.region].name}`} · {teamHelp(t.kind)}</small></div>
-              {fp && !t.dest && t.region !== fp.region && isAlliance && (
-                <button className="primary small" disabled={!live} onClick={() => act('move', { team: t.id, region: fp.region })}>
-                  Answer flashpoint · {travelSeconds(view, t.region, fp.region, t.kind)}s</button>
-              )}
+            <div key={t.id} className={`team-row ${picked ? 'picked' : ''}`}>
+              <button type="button" className="team-locate" disabled={!focusRegion}
+                title={focusRegion ? `Pan map to ${REGION[currentReg].name}` : undefined}
+                onClick={() => focusRegion?.(currentReg)}>
+                <b className="team-glyph" style={{ background: orgColor(t.org) }}>{teamGlyph(t)}</b>
+                <span><b>{t.label}</b><small>{t.dest ? `→ ${REGION[t.dest].name} in ${pos.eta}s` : `In ${REGION[t.region].name}`} · {teamHelp(t.kind)}</small></span>
+              </button>
+              <div className="team-actions">
+                {fp && !t.dest && t.region !== fp.region && isAlliance && (
+                  <button className="primary small" disabled={!live} onClick={() => act('move', { team: t.id, region: fp.region })}>
+                    Answer · {travelSeconds(view, t.region, fp.region, t.kind)}s</button>
+                )}
+                {onDeploy && (
+                  <button className={picked ? 'primary small' : 'secondary small'} disabled={!live}
+                    title={picked ? 'Cancel move (Esc)' : `Pick a destination on the map for ${t.label.toLowerCase()}`}
+                    onClick={() => onDeploy(t)}>{picked ? 'Cancel' : 'Move'}</button>
+                )}
+              </div>
             </div>
           );
         })}
-        <p className="small muted">To move a team, select a region and press Send in its Field teams list, or click the team on the map and then a destination.</p>
+        <p className="small muted">Click {isAlliance ? 'a team' : 'an agent'} to pan the map there, or press Move and click any destination region.</p>
       </>}
       <ActionList view={view} targetType="none" target={null} act={act} />
       {!isAlliance && (
