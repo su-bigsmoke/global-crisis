@@ -1,7 +1,7 @@
 // Onboarding: a role briefing at the start, a guided checklist for the first rounds, and an advisor
 // that points out what matters right now. Everything is derived from the player's own view.
 import { useEffect, useMemo, useState } from 'react';
-import type { Layer, OrgId, View } from './types';
+import type { Layer, OrgId, SuggestionStance, View } from './types';
 import type { Act } from './App';
 import { named } from './Factions';
 import { COUNTRY, ORG, REGION, STRAINS, orgColor, regionInfection } from './data';
@@ -267,7 +267,15 @@ export function GuidePanel({ view, controls, secondsLeft, guide, act }: {
   const dismissed = (state.dismissed as Record<string, boolean>) || {};
   const tips = advisorTips(view, controls, secondsLeft).filter((t) => !dismissed[t.id]);
   const tutorial = enabled && state.tour !== false && view.round <= 3 && view.phase !== 'finished';
-  const recs = enabled && view.phase === 'live' ? (view.suggestions ?? []) : [];
+  const stance: SuggestionStance = state.stance === 'aggressive' || state.stance === 'defensive' ? state.stance : 'neutral';
+  const recs = enabled && view.phase === 'live' ? (view.suggestionsByStance?.[stance] ?? view.suggestions ?? []) : [];
+  const hasAnyRecs = enabled && view.phase === 'live'
+    && ((view.suggestions?.length ?? 0) > 0 || Object.values(view.suggestionsByStance ?? {}).some((l) => l.length > 0));
+  const STANCES: { id: SuggestionStance; label: string; help: string }[] = [
+    { id: 'aggressive', label: 'Aggressive', help: 'Push expansion, contest rivals, disrupt & seize tempo' },
+    { id: 'neutral', label: 'Neutral', help: 'Balanced mix of defense, cure/spread, and expansion' },
+    { id: 'defensive', label: 'Defensive', help: 'Protect holdings, stabilise/conceal, and build reserves' },
+  ];
   const targetName = (s: { action: string; target: string | null }) => {
     if (!s.target) return '';
     if (REGION[s.target]) return REGION[s.target].name;
@@ -283,7 +291,7 @@ export function GuidePanel({ view, controls, secondsLeft, guide, act }: {
   const doneCount = steps.filter((s) => s.done || seen[s.id]).length;
   const next = steps.find((s) => !(s.done || seen[s.id]));
   if (!enabled) return null;
-  if (!tutorial && !tips.length && !recs.length) return null;
+  if (!tutorial && !tips.length && !hasAnyRecs) return null;
   return (
     <div className={`guide ${collapsed ? 'collapsed' : ''}`} style={{ ['--c' as string]: orgColor(view.you.org) }}>
       {(enabled ? tips : []).slice(0, 2).map((t) => (
@@ -294,9 +302,19 @@ export function GuidePanel({ view, controls, secondsLeft, guide, act }: {
           <button className="x" aria-label="Dismiss" onClick={() => update({ dismissed: { ...dismissed, [t.id]: true } })}><Icon name="x" size={12} /></button>
         </div>
       ))}
-      {recs.length > 0 && !(tutorial && next && !collapsed) && (
+      {hasAnyRecs && !(tutorial && next && !collapsed) && (
         <div className="guide-card recs">
           <div className="guide-head" data-guide="recs"><b>Recommended moves</b><span className="guide-progress">{Math.floor(view.you.cp)} CP · {view.you.running}/3 running</span></div>
+          <div className="stance-tabs" role="tablist" aria-label="Recommendation stance">
+            {STANCES.map((st) => (
+              <button key={st.id} type="button" role="tab" aria-selected={stance === st.id}
+                className={`${st.id} ${stance === st.id ? 'active' : ''}`} title={st.help}
+                onClick={() => update({ stance: st.id })}>
+                {st.label}
+              </button>
+            ))}
+          </div>
+          {recs.length === 0 && <p className="small muted">No {stance} moves available with your current CP and funds.</p>}
           {recs.map((r) => (
             <div key={`${r.action}${r.team ?? ''}${r.target}`} className="rec">
               <div><b>{r.label}{r.target ? ` · ${targetName(r)}` : ''}</b><small>{r.why}</small></div>

@@ -48,6 +48,7 @@ export interface Flashpoint {
   id: string; kind: string; region: string; country: string; title: string; text: string; team: string; action: string;
   createdAt: number; expiresAt: number; status: 'open' | 'resolved' | 'expired'; resolvedBy: OrgId | null; resolvedAt?: number;
 }
+export type SuggestionStance = 'aggressive' | 'neutral' | 'defensive';
 export interface Suggestion { action: string; target: string | null; why: string; label: string; ap: number; team?: string; eta?: number }
 export interface GameEvent {
   round: number; text: string; to: OrgId[] | null; kind: string; at: number;
@@ -104,6 +105,7 @@ export interface View {
   missions?: Mission[];
   missionLog?: { org: OrgId; round: number; text: string; points: number; at: number }[];
   suggestions?: Suggestion[];
+  suggestionsByStance?: Record<SuggestionStance, Suggestion[]>;
 }
 
 export interface WorldGeo {

@@ -207,6 +207,11 @@ export function playerView(match, player) {
     standing,
     missions: org && match.world ? missionsView(match, org) : [],
     missionLog: org ? (match.missionLog ?? []).filter((x) => x.org === org).slice(-6) : [],
-    suggestions: suggestions(match, player),
+    suggestions: suggestions(match, player, 3, 'neutral'),
+    suggestionsByStance: {
+      aggressive: suggestions(match, player, 3, 'aggressive'),
+      neutral: suggestions(match, player, 3, 'neutral'),
+      defensive: suggestions(match, player, 3, 'defensive'),
+    },
   };
 }
