@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { Icon } from './Icons';
 import { sfx } from './sound';
 
-export type Win = 'outbreak' | 'diplomacy' | 'intelligence' | 'operations' | 'objectives' | 'factions';
+export type Win = 'outbreak' | 'diplomacy' | 'intelligence' | 'operations' | 'objectives' | 'factions' | 'sos';
 export const WINDOWS: { id: Win; label: string; icon: string; key: string }[] = [
   { id: 'operations', label: 'Operations', icon: 'target', key: '1' },
   { id: 'outbreak', label: 'Outbreak', icon: 'pulse', key: '2' },
@@ -12,6 +12,7 @@ export const WINDOWS: { id: Win; label: string; icon: string; key: string }[] = 
   { id: 'intelligence', label: 'Intel', icon: 'eye', key: '4' },
   { id: 'objectives', label: 'Objectives', icon: 'flag', key: '5' },
   { id: 'factions', label: 'Factions', icon: 'users', key: '6' },
+  { id: 'sos', label: 'SOS', icon: 'alert', key: '7' },
 ];
 
 export function useIsDesktop() {
@@ -40,23 +41,26 @@ export function useWindows() {
   return { open, toggle, show, close, front };
 }
 
-export function Dock({ open, onToggle, badges, active }: { open: Win[]; onToggle: (w: Win) => void; badges: Partial<Record<Win, number | boolean>>; active?: Win | null }) {
+export function Dock({ open, onToggle, badges, active, guideOn = false }: {
+  open: Win[]; onToggle: (w: Win) => void; badges: Partial<Record<Win, number | boolean>>; active?: Win | null; guideOn?: boolean;
+}) {
+  const list = guideOn ? WINDOWS : WINDOWS.filter((w) => w.id !== 'sos');
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest('input,textarea,select') || e.metaKey || e.ctrlKey || e.altKey) return;
-      const w = WINDOWS.find((x) => x.key === e.key);
+      const w = list.find((x) => x.key === e.key);
       if (w) { e.preventDefault(); onToggle(w.id); }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [onToggle]);
+  }, [list, onToggle]);
   return (
     <nav className="dock" aria-label="Command windows">
-      {WINDOWS.map((w) => {
+      {list.map((w) => {
         const b = badges[w.id];
         const on = open.includes(w.id) || active === w.id;
         return (
-          <button key={w.id} className={`dock-btn ${on ? 'on' : ''} ${b ? 'attn' : ''}`} data-guide={`tab-${w.id}`}
+          <button key={w.id} className={`dock-btn ${w.id === 'sos' ? 'sos' : ''} ${on ? 'on' : ''} ${b ? 'attn' : ''}`} data-guide={`tab-${w.id}`}
             onClick={() => { sfx('click'); onToggle(w.id); }} title={`${w.label} (${w.key})`} aria-pressed={on}>
             <Icon name={w.icon} />
             <span>{w.label}</span>
