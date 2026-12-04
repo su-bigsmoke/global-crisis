@@ -406,6 +406,13 @@ p { line-height: 1.5; }
 .guide-column .guide { position: static; width: 100%; }
 .recs .rec { display: flex; flex-direction: column; gap: 5px; padding: 7px 0; border-top: 1px solid var(--line); }
 .recs .rec:first-of-type { border-top: 0; }
+.stance-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 7px 0 4px; padding: 3px; border-radius: 8px; background: #08101a; border: 1px solid var(--line); }
+.stance-tabs button { background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px 6px; font-size: 11px; font-weight: 600; color: var(--muted); transition: background .12s, color .12s, border-color .12s; }
+.stance-tabs button:hover { color: #e6eef8; }
+.stance-tabs button.active { color: #fff; background: #18283e; border-color: var(--line2); }
+.stance-tabs button.aggressive.active { background: #36161d; border-color: #a93f4b; color: #ffd1d6; }
+.stance-tabs button.neutral.active { background: #192b44; border-color: #4f8df7; color: #dbeaff; }
+.stance-tabs button.defensive.active { background: #122d26; border-color: #3da783; color: #c7f5e4; }
 .rec b { font-size: 12.5px; display: block; }
 .rec small { color: #b6c4d6; font-size: 11.5px; line-height: 1.4; display: block; margin-top: 2px; }
 .rec-buttons { display: flex; gap: 6px; justify-content: flex-end; }

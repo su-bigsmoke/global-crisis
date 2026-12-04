@@ -14,7 +14,7 @@ const cn = (id) => COUNTRY[id]?.name ?? id;
 const FIXED = { int: (lo) => lo, chance: () => true };
 
 /** Ordered list of { action, target, why } for this player's organisation. */
-export function candidates(match, player, choose = FIXED) {
+export function candidates(match, player, choose = FIXED, stance = 'neutral') {
   const w = match.world;
   const regions = Object.values(w.regions);
   const out = [];
@@ -89,6 +89,23 @@ export function candidates(match, player, choose = FIXED) {
       const d = mine[choose.int(0, mine.length - 1)];
       add('develop', d.id, `Infrastructure in ${rn(d.id)} damps both crisis pressure and infection growth.`);
     }
+    if (stance === 'aggressive') {
+      const rival = regions
+        .filter((r) => !r.collapsed && r.controller !== org)
+        .sort((a, b) => b.value - a.value)
+        .flatMap((r) => REGION_COUNTRIES[r.id])
+        .filter((c) => w.alignment[c.id]?.alliance !== org)
+        .sort((a, b) => b.economicWeight - a.economicWeight || w.influence[b.id][org] - w.influence[a.id][org])[0];
+      if (rival) out.unshift({ action: 'outreach', target: rival.id, why: `Aggressive push: contest ${rival.name} in ${rn(rival.region)} to expand your reach.` });
+      const anyCell = regions.filter((r) => r.intel[org] >= 50 && NETWORKS.some((n) => r.cells[n] > 0)).sort((a, b) => b.pressure - a.pressure)[0];
+      if (anyCell) add('counterintel', anyCell.id, `Strike spotted network cells in ${rn(anyCell.id)}.`);
+    } else if (stance === 'defensive') {
+      if (atRisk[0]) out.unshift({ action: 'stabilise', target: atRisk[0].id, why: `Defensive priority: shore up ${rn(atRisk[0].id)} (stability ${Math.round(atRisk[0].stability)}, pressure ${Math.round(atRisk[0].pressure)}).` });
+      const lowInfra = mine.filter((r) => !r.collapsed).sort((a, b) => a.infra - b.infra)[0];
+      if (lowInfra) add('develop', lowInfra.id, `Defensive investment: raise infrastructure in ${rn(lowInfra.id)} (${Math.round(lowInfra.infra)}) to damp pressure growth.`);
+      const darkHome = mine.filter((r) => r.intel[org] < 50).sort((a, b) => a.intel[org] - b.intel[org])[0];
+      if (darkHome) add('investigate', darkHome.id, `Secure your territory: raise intelligence coverage in ${rn(darkHome.id)} (${Math.round(darkHome.intel[org])}).`);
+    }
   } else if (NETWORKS.includes(player.org)) {
     const net = player.org;
     const org = w.orgs[net];
@@ -137,12 +154,43 @@ export function candidates(match, player, choose = FIXED) {
     if (weak) add('organise', weak.id, `Reinforce ${rn(weak.id)} to 2 cells: unlocks subversion and more income.`);
     if (targets[1]) add('agitate', targets[1].id, `Keep up the pressure in ${rn(targets[1].id)}.`);
     add('recruit', null, 'Raise 3 funds for later operations.');
+    if (stance === 'aggressive') {
+      const subvertTarget = held
+        .filter((r) => r.cells[net] >= 2 && !naps.has(r.controller))
+        .flatMap((r) => REGION_COUNTRIES[r.id])
+        .filter((c) => w.alignment[c.id]?.alliance)
+        .sort((a, b) => b.economicWeight - a.economicWeight)[0];
+      if (subvertTarget) add('subvert', subvertTarget.id, `Subvert ${subvertTarget.name}: strip 12 influence from its leading alliance.`);
+      const hotTarget = targets.slice().sort((a, b) => b.pressure - a.pressure || a.stability - b.stability)[0];
+      if (hotTarget) out.unshift({ action: 'agitate', target: hotTarget.id, why: `Push ${rn(hotTarget.id)} toward collapse (pressure ${Math.round(hotTarget.pressure)}, stability ${Math.round(hotTarget.stability)}).` });
+    } else if (stance === 'defensive') {
+      if (org.exposure >= 25 && home) out.unshift({ action: 'conceal', target: home.id, why: `Keep a low profile: conceal cells in ${rn(home.id)} and drop exposure.` });
+      if (org.funds < 5) add('recruit', null, `Build a reserve (${org.funds} funds) for concealment or emergencies.`);
+      const targetAlliance = ALLIANCES.slice().sort((a, b) => (w.orgs[b].controlled - w.orgs[a].controlled))[0];
+      if (targetAlliance) add('infiltrate', targetAlliance, `Infiltrate ${targetAlliance} to uncover any secret alliances against you.`);
+    }
   }
-  return out;
+  if (stance === 'neutral') return out;
+  const side = ALLIANCES.includes(player.org) ? 'alliance' : 'network';
+  const order = STANCE_ORDER[side]?.[stance];
+  if (!order) return out;
+  const rank = (a) => { const i = order.indexOf(a); return i === -1 ? order.length : i; };
+  return out.slice().sort((a, b) => rank(a.action) - rank(b.action));
 }
 
+const STANCE_ORDER = {
+  alliance: {
+    aggressive: ['outreach', 'counterintel', 'research', 'investigate', 'aid', 'recover', 'quarantine', 'stabilise', 'develop', 'lift'],
+    defensive: ['aid', 'recover', 'stabilise', 'develop', 'quarantine', 'lift', 'investigate', 'research', 'counterintel', 'outreach'],
+  },
+  network: {
+    aggressive: ['puppet', 'variant', 'seed', 'subvert', 'agitate', 'disinfo', 'organise', 'conceal', 'infiltrate', 'recruit'],
+    defensive: ['conceal', 'organise', 'recruit', 'infiltrate', 'seed', 'disinfo', 'puppet', 'variant', 'agitate', 'subvert'],
+  },
+};
+
 /** Team moves worth making: { team, dest, why }. Deterministic. */
-export function teamMoves(match, org) {
+export function teamMoves(match, org, stance = 'neutral') {
   const w = match.world;
   if (!w?.teams) return [];
   const t = match.now ? match.now() : Date.now();
@@ -154,17 +202,20 @@ export function teamMoves(match, org) {
     claimed.add(team.id);
     out.push({ team: team.id, label: team.label, dest, why, eta: Math.round(travelSeconds(match, team.region, dest, team.kind)) });
   };
-  for (const fp of (match.flashpoints ?? []).filter((f) => f.status === 'open')) {
-    const left = (fp.expiresAt - t) / 1000;
-    if (ALLIANCES.includes(org)) {
-      const team = mine.filter((x) => answersFlashpoint(x.kind, fp) && travelSeconds(match, x.region, fp.region, x.kind) < left - 2)
-        .sort((a, b) => travelSeconds(match, a.region, fp.region, a.kind) - travelSeconds(match, b.region, fp.region, b.kind))[0];
-      if (team) take(team, fp.region, `Answer "${fp.title}": arrives in ${Math.round(travelSeconds(match, team.region, fp.region, team.kind))}s, ${Math.round(left)}s left.`);
-    } else {
-      const agent = mine.find((x) => travelSeconds(match, x.region, fp.region) < left - 2);
-      if (agent && left < 45) take(agent, fp.region, `If nobody answers "${fp.title}", an agent there profits (+4 funds, +3 EP).`);
+  const addFlashpoints = () => {
+    for (const fp of (match.flashpoints ?? []).filter((f) => f.status === 'open')) {
+      const left = (fp.expiresAt - t) / 1000;
+      if (ALLIANCES.includes(org)) {
+        const team = mine.filter((x) => answersFlashpoint(x.kind, fp) && travelSeconds(match, x.region, fp.region, x.kind) < left - 2)
+          .sort((a, b) => travelSeconds(match, a.region, fp.region, a.kind) - travelSeconds(match, b.region, fp.region, b.kind))[0];
+        if (team) take(team, fp.region, `Answer "${fp.title}": arrives in ${Math.round(travelSeconds(match, team.region, fp.region, team.kind))}s, ${Math.round(left)}s left.`);
+      } else {
+        const agent = mine.find((x) => travelSeconds(match, x.region, fp.region) < left - 2);
+        if (agent && left < 45) take(agent, fp.region, `If nobody answers "${fp.title}", an agent there profits (+4 funds, +3 EP).`);
+      }
     }
-  }
+  };
+  if (stance !== 'defensive') addFlashpoints();
   const regions = Object.values(w.regions);
   if (ALLIANCES.includes(org)) {
     const interest = regions.filter((r) => r.controller === org || (r.controlShare?.[org] ?? 0) >= 20);
@@ -175,27 +226,39 @@ export function teamMoves(match, org) {
     if (shaky && (shaky.pressure >= 30 || shaky.stability <= 55)) take(mine.find((x) => x.kind === 'stabilisation'), shaky.id, `${rn(shaky.id)} is your most fragile region (stability ${Math.round(shaky.stability)}).`);
     const dark = regions.filter((r) => r.intel[org] < 50).sort((a, b) => b.pressure - a.pressure)[0];
     if (dark) take(mine.find((x) => x.kind === 'intel'), dark.id, `${rn(dark.id)} is tense and unobserved: an intelligence team builds coverage and spots agents.`);
+  } else if (stance === 'defensive') {
+    const unshielded = regions
+      .filter((r) => r.cells[org] >= 1 && !mine.some((x) => x.region === r.id))
+      .sort((a, b) => b.cells[org] - a.cells[org] || b.value - a.value);
+    for (const agent of mine) {
+      const hasCellsHere = (w.regions[agent.region]?.cells[org] ?? 0) >= 2;
+      if (hasCellsHere) continue;
+      const dest = unshielded.find((r) => !out.some((o) => o.dest === r.id));
+      if (dest) take(agent, dest.id, `Shield your cells in ${rn(dest.id)} (${dest.cells[org]} cells) against counterintelligence.`);
+    }
   } else {
     const held = new Set(regions.filter((r) => r.cells[org] > 0).map((r) => r.id));
     const targets = regions.filter((r) => !held.has(r.id)).sort((a, b) => b.value - a.value);
+    const cooldown = stance === 'aggressive' ? 20_000 : 60_000;
     for (const agent of mine) {
       const dest = targets.find((r) => !out.some((o) => o.dest === r.id));
-      if (dest && t - (agent.movedAt || 0) > 60_000) take(agent, dest.id, `Send an agent to ${rn(dest.id)} (value ${dest.value}): it can organise a cell there without a bordering region.`);
+      if (dest && t - (agent.movedAt || 0) > cooldown) take(agent, dest.id, `Send an agent to ${rn(dest.id)} (value ${dest.value}): it can organise a cell there without a bordering region.`);
     }
   }
+  if (stance === 'defensive') addFlashpoints();
   return out;
 }
 
 /** Up to `n` valid recommendations for a player (no side effects). Includes team moves. */
-export function suggestions(match, player, n = 3) {
+export function suggestions(match, player, n = 3, stance = 'neutral') {
   if (match.phase !== 'live' || !match.world || !player?.org || player.isAI) return [];
   const out = [];
   const seen = new Set();
   const running = new Set(runningOps(match, player.id).map((o) => `${o.action}|${o.target}`));
-  for (const mv of teamMoves(match, player.org).slice(0, 1)) {
+  for (const mv of teamMoves(match, player.org, stance).slice(0, 1)) {
     out.push({ action: 'move', target: mv.dest, team: mv.team, why: mv.why, label: `Move ${mv.label}`, ap: 0, eta: mv.eta });
   }
-  for (const c of candidates(match, player)) {
+  for (const c of candidates(match, player, FIXED, stance)) {
     const k = `${c.action}|${c.target}`;
     if (seen.has(k) || running.has(k)) continue;
     seen.add(k);

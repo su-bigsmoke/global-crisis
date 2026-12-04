@@ -281,6 +281,11 @@ test('recommended moves are valid, queueable and do not consume the match RNG', 
     const v = playerView(m, p);
     assert.equal(m.rng.state, before, `${org}: computing suggestions must not roll dice`);
     assert.ok(v.suggestions.length >= 1, `${org} gets at least one suggestion`);
+    for (const stance of ['aggressive', 'neutral', 'defensive']) {
+      assert.ok(v.suggestionsByStance[stance].length >= 1, `${org} gets ${stance} suggestions`);
+      for (const s of v.suggestionsByStance[stance]) assert.ok(s.why && s.label);
+    }
+    assert.equal(m.rng.state, before, `${org}: stance suggestions must not roll dice`);
     for (const s of v.suggestions) assert.ok(s.why && s.label);
     const s = v.suggestions.find((x) => x.action !== 'move') ?? v.suggestions[0];
     if (s.action === 'move') { m.move(p, s.team, s.target); continue; }
