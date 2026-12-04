@@ -235,7 +235,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
             </ul>
           </section>
           <section className="panel strategy-panel">
-            <FactionStandings view={view} onOpen={openFaction} />
+            <FactionStandings view={view} onOpen={openFaction} guideOn={guideOn} />
             <MissionCards view={view} onFocus={(id) => focusRegion(id)} />
             <CycleWhy view={view} />
           </section>
