@@ -198,6 +198,10 @@ p { line-height: 1.5; }
 .chat-compose button { background: #2f6fd0; border: 0; border-radius: 7px; width: 38px; color: #fff; display: grid; place-items: center; }
 .relations { list-style: none; padding: 0; margin: 0; font-size: 12px; }
 .relations li { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
+.diplomacy-recs { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.diplomacy-recs .rec { border-left: 2px solid var(--org); padding: 7px 0 7px 9px; margin: 6px 0; border-top: 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.diplomacy-recs .rec b { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.diplomacy-recs .rec-meta { font: 500 10.5px var(--mono); color: var(--muted); display: inline; margin: 0; }
 .report { border-left: 2px solid var(--line2); padding: 2px 0 2px 9px; margin: 8px 0; }
 .report b { font-size: 12px; color: var(--muted); }
 .report p { margin: 3px 0; font-size: 12px; }
