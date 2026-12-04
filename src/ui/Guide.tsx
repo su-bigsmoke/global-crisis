@@ -137,11 +137,8 @@ function allianceSteps(view: View, c: GuideControls, seen: Record<string, unknow
       text: 'Alliances rarely win alone. Message another organisation or propose a pact: intelligence sharing and joint operations pay off fast.',
       show: () => { c.setTab('diplomacy'); setTimeout(() => glow('tab-diplomacy'), 100); }, showLabel: 'Open Diplomacy' },
     { id: 'locate', title: 'Locate a field team', done: !!seen.locate,
-      text: 'Click any team in the strip on the map (or in Operations) to pan straight to its region.',
+      text: 'Click any team in the strip on the map (or in Operations) to pan straight to its region, or use its send icon to move it.',
       show: () => glow('team-strip'), showLabel: 'Show team strip' },
-    { id: 'team', title: 'Deploy a field team', done: (view.teams ?? []).some((t) => t.mine && !!t.dest) || !!seen.team,
-      text: `Your teams work wherever they stand. Send your stabilisation team to ${risky ? REGION[risky.id].name : 'a fragile region'}: press the send icon in the team strip (or Move in Operations), then click the region — or press Send in Field teams.`,
-      show: () => { if (risky) c.focusRegion(risky.id); setTimeout(() => { glow('teams'); glow('team-strip'); }, 300); }, showLabel: 'Show me' },
   ];
   const fp = (view.flashpoints ?? []).find((f) => f.status === 'open');
   if (fp || seen.flash) {
@@ -185,11 +182,8 @@ function networkSteps(view: View, c: GuideControls, seen: Record<string, unknown
       text: 'Alliances can secretly agree to look away. A secret non-aggression pact with an alliance keeps its investigators off your cells.',
       show: () => { c.setTab('diplomacy'); setTimeout(() => glow('tab-diplomacy'), 100); }, showLabel: 'Open Diplomacy' },
     { id: 'locate', title: 'Locate a field agent', done: !!seen.locate,
-      text: 'Click any agent in the strip on the map (or in Operations) to pan straight to its region.',
+      text: 'Click any agent in the strip on the map (or in Operations) to pan straight to its region, or use its send icon to move it.',
       show: () => glow('team-strip'), showLabel: 'Show agent strip' },
-    { id: 'team', title: 'Move a field agent', done: (view.teams ?? []).some((t) => t.mine && !!t.dest) || !!seen.team,
-      text: `Agents let you organise cells wherever they stand and hide local cells from counterintelligence. Press the send icon on an agent in the strip (or Move in Operations) and click${frontier ? ` ${REGION[frontier].name}` : ' a new region'}, then organise a cell there.`,
-      show: () => { if (frontier) c.focusRegion(frontier); setTimeout(() => { glow('teams'); glow('team-strip'); }, 300); }, showLabel: 'Show me' },
   ];
 }
 

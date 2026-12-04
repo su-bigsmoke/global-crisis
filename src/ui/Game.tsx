@@ -174,7 +174,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
 
   const renderSection = (t: Tab) => (
     t === 'outbreak' ? <OutbreakPanel view={view} act={act} focusRegion={(id) => focusRegion(id)} />
-      : t === 'diplomacy' ? <DiplomacyPanel view={view} act={act} />
+      : t === 'diplomacy' ? <DiplomacyPanel view={view} act={act} guideOn={guideOn} />
         : t === 'intelligence' ? <IntelligencePanel view={view} focusRegion={focusRegion} />
           : t === 'operations' ? <OperationsPanel view={view} act={act} focusRegion={panToTeam} deploy={deploy} onDeploy={toggleDeploy} />
             : t === 'objectives' ? <ObjectivesPanel view={view} />

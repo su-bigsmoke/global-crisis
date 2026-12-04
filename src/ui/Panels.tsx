@@ -381,7 +381,115 @@ function TreatyRow({ t, view, act }: { t: Treaty; view: View; act: Act }) {
   );
 }
 
-export function DiplomacyPanel({ view, act }: { view: View; act: Act }) {
+type RecommendedProposal = {
+  to: OrgId; kind: string; duration: number; visibility: 'public' | 'secret'; terms: string; why: string;
+};
+
+function recommendedProposals(view: View): RecommendedProposal[] {
+  const w = view.world;
+  const me = view.you.org as OrgId | null;
+  if (!w || !me || (view.phase !== 'live' && view.phase !== 'ceasefire')) return [];
+  const treaties = view.treaties ?? [];
+  const isNet = ORG[me]?.kind === 'network';
+  const busy = new Set<string>();
+  for (const t of treaties) {
+    if (['proposed', 'active'].includes(t.status) && t.parties.includes(me)) {
+      const other = t.parties.find((p) => p !== me);
+      if (other) busy.add(other);
+    }
+  }
+  const hostile = new Set<string>();
+  for (const r of w.relations ?? []) {
+    if (r.kind === 'hostile' && (r.a === me || r.b === me)) hostile.add(r.a === me ? r.b : r.a);
+  }
+  const hasKind = (kind: string, to: OrgId) =>
+    treaties.some((t) => ['proposed', 'active'].includes(t.status) && t.kind === kind && t.parties.includes(me) && t.parties.includes(to));
+  const regions = Object.values(w.regions);
+  const ceaseNote = view.phase === 'ceasefire' ? ' Ceasefire bonus: +2 reputation for both sides.' : '';
+  const out: RecommendedProposal[] = [];
+  const seen = new Set<string>();
+  const add = (p: RecommendedProposal) => {
+    const k = `${p.to}:${p.kind}`;
+    if (seen.has(k) || hasKind(p.kind, p.to)) return;
+    seen.add(k);
+    out.push(p);
+  };
+
+  if (!isNet) {
+    const allies = ALLIANCE_IDS.filter((a) => a !== me && !hostile.has(a));
+    const shared = (a: OrgId) => regions
+      .filter((r) => (r.controlShare?.[me] ?? 0) >= 15 && (r.controlShare?.[a] ?? 0) >= 15)
+      .sort((x, y) => y.pressure - x.pressure || y.value - x.value);
+
+    const accordTarget = allies.filter((a) => !busy.has(a) && !hasKind('accord', a))
+      .sort((a, b) => (shared(b).length - shared(a).length) || (w.orgs[b].reputation - w.orgs[a].reputation))[0];
+    if (accordTarget) {
+      add({
+        to: accordTarget, kind: 'accord', duration: 4, visibility: 'public',
+        terms: 'Strategic accord: coordinate outreach and protect mutual borders.',
+        why: `Stops outreach from eroding each other and pays +3 final score if active at the end.${ceaseNote}`,
+      });
+    }
+
+    const intelTarget = allies.filter((a) => !hasKind('intel-sharing', a))
+      .sort((a, b) => ((b === 'WATO' ? 1 : 0) - (a === 'WATO' ? 1 : 0)) || (w.orgs[b].controlled - w.orgs[a].controlled))[0];
+    if (intelTarget) {
+      add({
+        to: intelTarget, kind: 'intel-sharing', duration: 3, visibility: 'public',
+        terms: 'Share intelligence coverage across all strategic regions.',
+        why: `Both alliances see the higher coverage everywhere, uncovering cells and hidden strains faster.${ceaseNote}`,
+      });
+    }
+
+    const jointTarget = allies.find((a) => !hasKind('joint-operation', a) && shared(a).some((r) => r.pressure >= 35));
+    if (jointTarget) {
+      const reg = shared(jointTarget)[0];
+      add({
+        to: jointTarget, kind: 'joint-operation', duration: 3, visibility: 'public',
+        terms: `Joint operations in ${REGION[reg.id].name} to contain crisis pressure.`,
+        why: `Actions by both sides in ${REGION[reg.id].name} within 60 s land 50% stronger.${ceaseNote}`,
+      });
+    } else {
+      const napTarget = allies.find((a) => !busy.has(a) && !hasKind('non-aggression', a));
+      if (napTarget) {
+        add({
+          to: napTarget, kind: 'non-aggression', duration: 3, visibility: 'public',
+          terms: 'Non-aggression along shared borders while containing the crisis.',
+          why: `Secures a flank so you can focus CP on stability and cure research.${ceaseNote}`,
+        });
+      }
+    }
+  } else {
+    const held = regions.filter((r) => (r.cells?.[me] ?? 0) > 0).sort((a, b) => (b.cells?.[me] ?? 0) - (a.cells?.[me] ?? 0) || b.value - a.value);
+    const holders = held.map((r) => r.controller).filter((a): a is OrgId => !!a && ALLIANCE_IDS.includes(a) && !hostile.has(a));
+    const candidates = [...new Set([...holders, ...ALLIANCE_IDS.filter((a) => !hostile.has(a))])];
+    for (const a of candidates) {
+      if (busy.has(a) || out.length >= 2) continue;
+      const where = held.find((r) => r.controller === a);
+      add({
+        to: a, kind: 'non-aggression', duration: 3, visibility: 'secret',
+        terms: where ? `Look the other way in ${REGION[where.id].name} and we will leave your regions alone.` : 'Look the other way and we will avoid your controlled regions.',
+        why: where
+          ? `${nick(a)} controls ${REGION[where.id].name} where you hold cells—a secret NAP deters counterintelligence.${ceaseNote}`
+          : `Keeps ${nick(a)} from sweeping your cells and helps complete secret-treaty objectives.${ceaseNote}`,
+      });
+    }
+    const otherNet = (['FTM', 'PLF'] as OrgId[]).find((n) => n !== me && !hostile.has(n));
+    if (otherNet && !hasKind('joint-operation', otherNet)) {
+      const sharedNet = held.find((r) => (r.cells?.[otherNet] ?? 0) > 0);
+      add({
+        to: otherNet, kind: 'joint-operation', duration: 3, visibility: 'secret',
+        terms: sharedNet ? `Coordinate pressure in ${REGION[sharedNet.id].name}.` : 'Coordinate network operations across shared regions.',
+        why: sharedNet
+          ? `Both networks hold cells in ${REGION[sharedNet.id].name}: joint operations boost agitation and subversion by 50%.${ceaseNote}`
+          : `Synchronising network operations in the same region within 60 s boosts impact by 50%.${ceaseNote}`,
+      });
+    }
+  }
+  return out.slice(0, 3);
+}
+
+export function DiplomacyPanel({ view, act, guideOn = false }: { view: View; act: Act; guideOn?: boolean }) {
   const me = view.you.org!;
   const others = ALL_ORGS.filter((o) => o !== me);
   const [to, setTo] = useState<OrgId>(others[0]);
@@ -413,6 +521,10 @@ export function DiplomacyPanel({ view, act }: { view: View; act: Act }) {
     if (!text.trim()) return;
     const r = await act('chat', { channel, text });
     if (r.ok) setText('');
+  };
+  const recs = useMemo(() => (guideOn ? recommendedProposals(view) : []), [guideOn, view]);
+  const fillProposal = (r: RecommendedProposal) => {
+    setTo(r.to); setKind(r.kind); setDuration(r.duration); setVisibility(r.visibility); setTerms(r.terms);
   };
 
   return (
@@ -476,6 +588,26 @@ export function DiplomacyPanel({ view, act }: { view: View; act: Act }) {
         ))}
         {!(view.world?.relations ?? []).length && <li className="small muted">No public agreements or hostilities yet.</li>}
       </ul>
+
+      {guideOn && (view.phase === 'live' || view.phase === 'ceasefire') && (
+        <div className="diplomacy-recs" data-guide="diplomacy-recs">
+          <div className="eyebrow">Recommended proposals · guide</div>
+          {recs.length ? recs.map((r) => (
+            <div key={`${r.to}:${r.kind}`} className="rec">
+              <div>
+                <b><OrgTag id={r.to} /> · {KINDS[r.kind]?.label} <small className="rec-meta">{r.visibility} · {r.duration} rounds</small></b>
+                <small>{r.why}</small>
+              </div>
+              <div className="rec-buttons">
+                <button type="button" className="ghost small" onClick={() => fillProposal(r)}>Fill</button>
+                <button type="button" className="secondary small" onClick={() => act('propose', { to: r.to, kind: r.kind, duration: r.duration, visibility: r.visibility, terms: r.terms })}>
+                  Propose <Icon name="send" size={12} />
+                </button>
+              </div>
+            </div>
+          )) : <p className="small muted">You already have proposals or agreements in place with likely partners.</p>}
+        </div>
+      )}
     </section>
   );
 }
