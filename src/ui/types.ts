@@ -114,7 +114,7 @@ export interface WorldGeo {
 }
 
 export type Selection = { type: 'region'; id: string } | { type: 'country'; id: string } | null;
-export type Layer = 'outbreak' | 'political' | 'regions' | 'diplomacy' | 'trade' | 'threat' | 'intel' | 'infra';
+export type Layer = 'outbreak' | 'personal' | 'political' | 'regions' | 'diplomacy' | 'trade' | 'threat' | 'intel' | 'infra';
 
 export interface StrainView {
   network: OrgId; hidden?: boolean; name?: string; kind?: string; parodyOf?: string; era?: string; blurb?: string; quirk?: string;

@@ -42,6 +42,7 @@ const pairId = (a: string, b: string) => `stripe-${[a, b].sort().join('-')}`;
 
 export const LAYERS: { id: Layer; label: string }[] = [
   { id: 'outbreak', label: 'Outbreak' },
+  { id: 'personal', label: 'Personal' },
   { id: 'political', label: 'Political control' },
   { id: 'regions', label: 'Strategic regions' },
   { id: 'diplomacy', label: 'Diplomatic relations' },
@@ -193,14 +194,43 @@ export function WorldMap({ geo, view, layer, selection, onSelect, focus, deploy 
 
   // ------------------------------------------------------------------ fills per layer
   const w = view?.world;
+  const me = view?.you.org ?? null;
+  const isNet = me === 'FTM' || me === 'PLF';
   const fills = useMemo(() => {
     const out: Record<string, string> = {};
     const align = w?.alignment ?? START_ALIGN;
     const ob = w?.outbreak;
+    const myStrainIdx = isNet && ob && me ? ob.columns.indexOf(me) : -1;
     for (const c of COUNTRIES) {
       const r = c.region ? w?.regions[c.region] : undefined;
       let f = NONPLAYABLE;
-      if (layer === 'outbreak') {
+      if (layer === 'personal') {
+        if (c.playable && me) {
+          if (isNet) {
+            const inf = myStrainIdx >= 0 ? (ob?.infection[c.id]?.[myStrainIdx] ?? 0) : 0;
+            const cells = r?.cells?.[me] ?? 0;
+            if (r?.puppet === me) f = mix(BG, orgColor(me), 0.85);
+            else if (inf >= 0.5) f = mix('#1c1824', orgColor(me), Math.min(1, 0.35 + inf / 50));
+            else if (cells > 0) f = mix('#161c28', orgColor(me), 0.22 + 0.1 * cells);
+            else f = '#16202c';
+          } else {
+            const a = align[c.id];
+            const share = r?.controlShare?.[me] ?? 0;
+            if (a?.alliance === me) {
+              const inf = w?.influence[c.id]?.[me] ?? 60;
+              f = mix(BG, orgColor(me), 0.52 + 0.43 * Math.min(1, (inf - 30) / 50));
+            } else if (a?.contested && a.between?.includes(me)) {
+              f = mix('#2b2414', orgColor(me), 0.45);
+            } else if (share >= 15) {
+              f = mix(BG, orgColor(me), 0.24);
+            } else {
+              f = '#16202c';
+            }
+          }
+        } else if (!c.playable) {
+          f = '#111923';
+        }
+      } else if (layer === 'outbreak') {
         if (c.playable) {
           const vals = ob?.infection[c.id];
           let best = 0;
@@ -236,7 +266,7 @@ export function WorldMap({ geo, view, layer, selection, onSelect, focus, deploy 
       out[c.id] = f;
     }
     return out;
-  }, [w, layer]);
+  }, [w, layer, me, isNet]);
 
   const selectedRegion = selection?.type === 'region' ? selection.id : selection ? COUNTRY[selection.id]?.region : null;
   const selectedCountry = selection?.type === 'country' ? selection.id : null;
@@ -399,7 +429,40 @@ export function WorldMap({ geo, view, layer, selection, onSelect, focus, deploy 
           </g>
         )}
 
-        {(layer === 'regions' || layer === 'threat' || layer === 'intel' || layer === 'infra' || layer === 'trade' || vb.w > 1200) && layer !== 'diplomacy' && (
+        {layer === 'personal' && w && me && (
+          <g pointerEvents="none">
+            {Object.values(w.regions).map((r) => {
+              const c = REGION_CENTROIDS[r.id];
+              if (!c) return null;
+              if (isNet) {
+                const k = r.cells?.[me] ?? 0;
+                if (!k) return null;
+                return (
+                  <g key={r.id}>
+                    <circle cx={c[0]} cy={c[1] + 15 * px} r={6.5 * px} fill={orgColor(me)} stroke="#0b1320" strokeWidth={px} />
+                    <text x={c[0]} y={c[1] + 18.5 * px} fontSize={9.5 * px} textAnchor="middle" fill="#fff" fontWeight={800}>{k}</text>
+                  </g>
+                );
+              }
+              const share = Math.round(r.controlShare?.[me] ?? 0);
+              if (share < 15) return null;
+              return <text key={r.id} x={c[0]} y={c[1] + fs * 1.4} fontSize={10 * px} textAnchor="middle" className="map-label" fill="#dbeaff">{share}%</text>;
+            })}
+            {(() => {
+              const obj = view?.you.objective;
+              const pt = obj?.country ? COUNTRY[obj.country]?.label : obj?.region ? REGION_CENTROIDS[obj.region] : null;
+              if (!pt) return null;
+              return (
+                <g>
+                  <circle cx={pt[0]} cy={pt[1]} r={20 * px} fill="none" stroke="#ffd166" strokeWidth={1.8 * px} strokeDasharray={`${4 * px} ${3 * px}`} />
+                  <text x={pt[0]} y={pt[1] - 24 * px} fontSize={9.5 * px} textAnchor="middle" className="map-label strong" fill="#ffd166">GOAL</text>
+                </g>
+              );
+            })()}
+          </g>
+        )}
+
+        {(layer === 'regions' || layer === 'personal' || layer === 'threat' || layer === 'intel' || layer === 'infra' || layer === 'trade' || vb.w > 1200) && layer !== 'diplomacy' && (
           <g pointerEvents="none">
             {REGIONS.map((r) => {
               const c = REGION_CENTROIDS[r.id];
@@ -413,7 +476,7 @@ export function WorldMap({ geo, view, layer, selection, onSelect, focus, deploy 
         )}
 
         {geo && view?.world && view.phase !== 'lobby' && (
-          <LiveLayer view={view} px={px} deploy={deploy} hover={deploy ? hover : null} onTeam={(t) => { if (!drag.current.moved) onTeam?.(t); }} />
+          <LiveLayer view={view} px={px} deploy={deploy} hover={deploy ? hover : null} layer={layer} onTeam={(t) => { if (!drag.current.moved) onTeam?.(t); }} />
         )}
         {deploy && hover && geo && (
           <path d={geo.regionOutlines[hover]} fill="rgba(255,255,255,0.08)" stroke="#fff" strokeWidth={2 * px} pointerEvents="none" className="deploy-target" />
@@ -434,12 +497,12 @@ export function WorldMap({ geo, view, layer, selection, onSelect, focus, deploy 
         <button onClick={() => zoomAt(1.4)} aria-label="Zoom out"><Icon name="minus" /></button>
         <button onClick={() => setVb(full)} aria-label="Reset view"><Icon name="reset" /></button>
       </div>
-      <Legend layer={layer} hasWorld={!!w} names={Object.fromEntries((w ? w.outbreak.columns : []).map((n) => [n, w!.outbreak.strains[n].hidden ? `Unknown ${nick(n)} strain` : `${w!.outbreak.strains[n].name} (${nick(n)})`]))} />
+      <Legend layer={layer} hasWorld={!!w} me={me} isNet={isNet} names={Object.fromEntries((w ? w.outbreak.columns : []).map((n) => [n, w!.outbreak.strains[n].hidden ? `Unknown ${nick(n)} strain` : `${w!.outbreak.strains[n].name} (${nick(n)})`]))} />
     </div>
   );
 }
 
-const Legend = memo(function Legend({ layer, hasWorld, names }: { layer: Layer; hasWorld: boolean; names: Record<string, string> }) {
+const Legend = memo(function Legend({ layer, hasWorld, me, isNet, names }: { layer: Layer; hasWorld: boolean; me: OrgId | null; isNet: boolean; names: Record<string, string> }) {
   const sw = (bg: string, label: string, extra?: string) => (
     <span className="legend-item" key={label}><i style={{ background: bg }} className={extra} />{label}</span>
   );
@@ -448,7 +511,16 @@ const Legend = memo(function Legend({ layer, hasWorld, names }: { layer: Layer; 
   );
   let items: JSX.Element[] = [];
   let title = LAYERS.find((l) => l.id === layer)?.label ?? '';
-  if (layer === 'outbreak') {
+  if (layer === 'personal') {
+    if (me && isNet) {
+      items = [fac(me, ' cells / puppet'), sw(`linear-gradient(90deg,#1c1824,${STRAIN_COLOR[me] ?? orgColor(me)})`, 'Your strain', 'wide'),
+        sw('repeating-linear-gradient(90deg,#ffd166 0 4px,transparent 4px 7px)', 'Secret goal', 'line'), sw('#16202c', 'Unreached')];
+    } else if (me) {
+      items = [fac(me), sw(mix('#2b2414', orgColor(me), 0.45), 'Contested / your stake'),
+        sw('repeating-linear-gradient(90deg,#ffd166 0 4px,transparent 4px 7px)', 'Secret goal', 'line'), sw('#16202c', 'Other territory')];
+    }
+    title += ' — your faction, goals, ops and teams';
+  } else if (layer === 'outbreak') {
     items = [sw(`linear-gradient(90deg,#3a2028,${STRAIN_COLOR.FTM})`, names.FTM ?? 'FTM strain', 'wide'), sw(`linear-gradient(90deg,#3a2030,${STRAIN_COLOR.PLF})`, names.PLF ?? 'PLF strain', 'wide'),
       sw('#26303b', 'No known cases'), sw('repeating-linear-gradient(90deg,#9fb3cc 0 5px,transparent 5px 8px)', 'Quarantine', 'line'),
       sw('radial-gradient(circle,#ff7a7a,transparent 70%)', 'Hotspot')];

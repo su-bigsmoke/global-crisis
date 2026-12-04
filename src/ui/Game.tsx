@@ -23,6 +23,7 @@ const STRAIN_COLOR = STRAIN_COLORS as Record<string, string>;
 export type Tab = 'situation' | 'outbreak' | 'diplomacy' | 'intelligence' | 'operations' | 'objectives' | 'factions' | 'sos';
 const LAYER_INFO: Record<string, { icon: string; text: string; legend: string }> = {
   outbreak: { icon: 'pulse', text: 'Where each known strain has spread, with hotspots and quarantines.', legend: 'linear-gradient(90deg,#2a1c22,#c23a4a,#ff6b6b)' },
+  personal: { icon: 'target', text: 'Your personal view: only your territory/cells, your strain, your secret goal, your ops and teams.', legend: 'linear-gradient(90deg,#16202c,#4f8df7,#ffd166)' },
   political: { icon: 'flag', text: 'Which alliance each country leans to, and contested ground.', legend: 'linear-gradient(90deg,#4f8df7,#e0a23c,#3cc7a8,#c264ff)' },
   regions: { icon: 'globe', text: 'The 22 strategic regions and who controls them.', legend: 'linear-gradient(90deg,#20344f,#4f8df7,#e0a23c)' },
   diplomacy: { icon: 'handshake', text: 'Your treaties and rivalries at a glance.', legend: 'linear-gradient(90deg,#3cc79a,#5a6a80,#e2525c)' },

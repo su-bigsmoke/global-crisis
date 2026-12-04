@@ -1,7 +1,7 @@
 // Real-time SVG layer: field teams moving along borders, operations filling up where they will land,
 // flashpoints counting down. It re-renders on its own clock so the rest of the map stays still.
 import { memo } from 'react';
-import type { Flashpoint, Order, Team, View } from '../types';
+import type { Flashpoint, Layer, Order, Team, View } from '../types';
 import { COUNTRY, REGION_CENTROIDS, orgColor } from '../data';
 import { gameNow, opProgress, teamPosition, useNow } from '../clock';
 import { MapEmblem, nick } from '../Factions';
@@ -32,15 +32,16 @@ function slot(base: Pt, i: number, n: number, px: number): Pt {
 
 const lerp = (a: Pt, b: Pt, t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
-export const LiveLayer = memo(function LiveLayer({ view, px, deploy, hover, onTeam }: {
-  view: View; px: number; deploy: Team | null; hover: string | null; onTeam: (t: Team) => void;
+export const LiveLayer = memo(function LiveLayer({ view, px, deploy, hover, layer, onTeam }: {
+  view: View; px: number; deploy: Team | null; hover: string | null; layer?: Layer; onTeam: (t: Team) => void;
 }) {
   const now = useNow(120);
   const t = gameNow(view, now);
-  const teams = view.teams ?? [];
-  const ops = (view.ops ?? []).filter((o) => !o.done || t - o.endAt < 1200);
-  const fps = (view.flashpoints ?? []).filter((f) => f.status === 'open' || t - (f.resolvedAt ?? f.expiresAt) < 4000);
+  const personal = layer === 'personal';
   const me = view.you.org;
+  const teams = (view.teams ?? []).filter((tm) => !personal || tm.mine);
+  const ops = (view.ops ?? []).filter((o) => (!o.done || t - o.endAt < 1200) && (!personal || o.org === me));
+  const fps = (view.flashpoints ?? []).filter((f) => (f.status === 'open' || (!personal && t - (f.resolvedAt ?? f.expiresAt) < 4000) || (personal && f.resolvedBy === me && t - (f.resolvedAt ?? f.expiresAt) < 4000)));
 
   // Resting teams per region, for spreading them out.
   const resting: Record<string, Team[]> = {};
@@ -92,7 +93,9 @@ export const LiveLayer = memo(function LiveLayer({ view, px, deploy, hover, onTe
           if (!c) return null;
           const y = c[1] - 24 * px;
           const color = r.puppet ? orgColor(r.puppet) : r.controller ? orgColor(r.controller) : '#8da2bd';
-                    const ms = missionRegions.get(r.id);
+          const ms = missionRegions.get(r.id);
+          const holder = r.puppet ?? r.controller;
+          const showBadge = !personal || holder === me || (me && (r.cells?.[me] ?? 0) > 0);
           return (
             <g key={r.id}>
               {ms && (
@@ -101,8 +104,7 @@ export const LiveLayer = memo(function LiveLayer({ view, px, deploy, hover, onTe
                   <text x={c[0]} y={c[1] + 48 * px} fontSize={10 * px} textAnchor="middle" className="map-label strong" fill={ms.met ? '#8ff0c8' : '#ffd98a'}>MISSION +{ms.points}</text>
                 </g>
               )}
-              {(() => {
-                const holder = r.puppet ?? r.controller;
+              {showBadge && (() => {
                 const bw = (holder ? 40 : 30) * px;
                 return (
                   <g>
