@@ -194,7 +194,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
           <span><b style={{ color: org?.color }}>{nick(myOrg)}</b><small>{view.you.role}{view.you.doubleAgent && !view.you.exposed ? ` · secretly ${nick(view.you.doubleAgent.network)}` : ''}</small></span>
         </button>
         {!desktop && <Dock open={showRight ? [tab as Win] : []} onToggle={toggleSection} badges={badges} />}
-        <ResourceBar view={view} />
+        <ResourceBar view={view} guideOn={guideOn} />
         <div className="top-status">
           <CycleClock view={view} />
           {view.standing && <span className="pill standing" title="Your faction's score and rank">#{view.standing.rank}/{view.standing.of} · {Math.round(view.standing.score)} pts<ScorePop view={view} /></span>}
@@ -215,7 +215,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
       <div className={`main-grid ${showLeft ? 'left-open' : 'left-closed'} ${showRight ? 'right-open' : 'right-closed'}`}>
         <aside className={`left-panel ${showLeft ? 'open' : ''}`}>
           <button className="panel-close" onClick={() => setShowLeft(false)} aria-label="Hide side panel" title="Hide (the map gets the space)"><Icon name="x" size={13} /></button>
-          {!desktop && <ResourceBar view={view} />}
+          {!desktop && <ResourceBar view={view} guideOn={guideOn} />}
           <section className="panel org-panel" style={{ borderTopColor: org?.color }}>
             <div className="eyebrow">Your delegation · {view.you.role}</div>
             <div className="org-ident">
@@ -235,7 +235,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
             </ul>
           </section>
           <section className="panel strategy-panel">
-            <FactionStandings view={view} onOpen={openFaction} />
+            <FactionStandings view={view} onOpen={openFaction} guideOn={guideOn} />
             <MissionCards view={view} onFocus={(id) => focusRegion(id)} />
             <CycleWhy view={view} />
           </section>
@@ -510,37 +510,110 @@ function useGameSounds(view: View, setShake: (n: number) => void) {
   }, [view, setShake]);
 }
 
+type ResourceTip = { title: string; summary: string; gained: string; used: string };
+
 /** RTS-style resource bar: command points, funds, reputation or exposure, research or evolution, world state. */
-function ResourceBar({ view }: { view: View }) {
+function ResourceBar({ view, guideOn }: { view: View; guideOn: boolean }) {
   const w = view.world!;
   const me = view.you.org as OrgId;
   const o = w.orgs[me];
   const isNet = ORG[me]?.kind === 'network';
   const ep = isNet ? w.outbreak.strains[me]?.ep ?? 0 : null;
-  const res = (icon: string, value: ReactNode, label: string, cls = '', title = label) => (
-    <span className={`res ${cls}`} title={title}><Icon name={icon} size={15} /><b>{value}</b><small>{label}</small></span>
+  const cpSec = Math.round(view.you.cpSeconds / Math.max(0.1, view.you.cpRate));
+
+  const tip = (t: ResourceTip) => (
+    <span className="res-tip" role="tooltip">
+      <b>{t.title}</b>
+      <span>{t.summary}</span>
+      <div><em>Gained</em><p>{t.gained}</p></div>
+      <div><em>Used for</em><p>{t.used}</p></div>
+    </span>
   );
+
+  const res = (icon: string, value: ReactNode, label: string, cls: string, title: string, detail: ResourceTip) => (
+    <span className={`res ${cls} ${guideOn ? 'guided' : ''}`} title={guideOn ? undefined : title} tabIndex={guideOn ? 0 : undefined}>
+      <Icon name={icon} size={15} /><b>{value}</b><small>{label}</small>
+      {guideOn && tip(detail)}
+    </span>
+  );
+
   const crisisCls = w.crisis.index >= 55 ? 'bad' : w.crisis.index <= 32 ? 'good' : 'warn';
+  const cpTip: ResourceTip = {
+    title: `Command points (${view.you.running}/3 ops running)`,
+    summary: `Personal action points, capped at ${view.you.cpMax}.`,
+    gained: `Refills 1 every ${cpSec}s automatically${view.you.cpRate < 1 ? ' (half speed in emergency admin)' : ''}.`,
+    used: 'Launching operations (1–2 CP). Moving field teams/agents costs 0 CP; cancelling within 5s refunds in full.',
+  };
+  const fundsTip: ResourceTip = {
+    title: 'Organisation funds',
+    summary: 'Shared treasury used by everyone in your faction.',
+    gained: isNet
+      ? `Every cycle: 3 base + 1 per region with 2+ cells (max +8), +2 per puppet regime or cell-region collapse${me === 'PLF' ? ', +2 PLF smuggling' : ''}; Raise resources (+3).`
+      : `Every cycle: 3 base + half the ★ value of each stable region you hold (max 20)${me === 'WATO' || me === 'CEC' ? `, +2 ${nick(me)} bonus` : ''}.`,
+    used: 'Paid upfront when starting operations and for resource-exchange treaties.',
+  };
+
   return (
     <div className="resource-bar" data-guide="cp">
-      <span className="res cp" title="Command points: spend them on operations; they refill over time"><CpMeter view={view} compact /><small>command</small></span>
-      {res('coin', o.funds ?? 0, 'funds', '', 'Funds: paid when an operation starts; income every cycle')}
+      <span className={`res cp ${guideOn ? 'guided' : ''}`} title={guideOn ? undefined : 'Command points: spend them on operations; they refill over time'} tabIndex={guideOn ? 0 : undefined}>
+        <CpMeter view={view} compact /><small>command</small>
+        {guideOn && tip(cpTip)}
+      </span>
+      {res('coin', o.funds ?? 0, 'funds', '', 'Funds: paid when an operation starts; income every cycle', fundsTip)}
       {isNet
-        ? res('eye', `${o.exposure ?? 0}%`, 'exposure', (o.exposure ?? 0) >= 60 ? 'bad' : '', 'Exposure: how visible your network is. Conceal to lower it')
-        : res('shield', o.reputation, 'reputation', '', 'Reputation: boosts outreach and your score')}
+        ? res('eye', `${o.exposure ?? 0}%`, 'exposure', (o.exposure ?? 0) >= 60 ? 'bad' : '', 'Exposure: how visible your network is. Conceal to lower it', {
+            title: 'Network exposure',
+            summary: 'How visible your clandestine network is to the world.',
+            gained: 'Rises from agitation, subversion, seeding, puppets, and spotted agents (−2/cycle decay; Conceal lowers by 5).',
+            used: 'At 80% you lose a cell (−20 exposure). Lower exposure scores up to +5 Secrecy points.',
+          })
+        : res('shield', o.reputation, 'reputation', '', 'Reputation: boosts outreach and your score', {
+            title: 'Alliance reputation',
+            summary: 'Diplomatic credibility of your alliance (0–100).',
+            gained: 'Gained from Aid (+3/+5), Flashpoints (+4), toppling puppets (+3), and ceasefire treaties (+2). Lost on breaches/wrong accusations.',
+            used: 'Multiplies Diplomatic outreach strength and scores up to +5 points at match end.',
+          })}
       {isNet
-        ? res('flask', ep, 'evolution', ep! >= 4 ? 'good' : '', 'Evolution points: spend them in the Outbreak window')
-        : res('flask', o.research ?? 0, 'research', '', 'Research operations completed')}
+        ? res('flask', ep, 'evolution', ep! >= 4 ? 'good' : '', 'Evolution points: spend them in the Outbreak window', {
+            title: 'Evolution points (EP)',
+            summary: 'Biological upgrade currency for your strain.',
+            gained: 'Accrues continuously from infected countries and collapsed regions with your strain, plus +3 from missed flashpoints.',
+            used: 'Spent anytime in the Outbreak window (4 / 7 / 11 / 16 EP) to evolve Transmission, Stealth, Resilience, and Disruption.',
+          })
+        : res('flask', o.research ?? 0, 'research', '', 'Research operations completed', {
+            title: 'Cure research',
+            summary: 'Research operations completed by your alliance.',
+            gained: 'Running Cure research (1 CP, 2 F) on any detected strain.',
+            used: 'Advances cures to 100%, adds −5 pressure to Investigations at 3+, and scores up to +15 pts by cure credit share.',
+          })}
       <span className="res-sep" />
-      {res('pulse', `${w.crisis.infection}%`, 'infected', w.crisis.infection >= 20 ? 'bad' : '', 'World infection (strains you know about)')}
-      {res('alert', w.crisis.index, 'crisis', crisisCls, 'Crisis index: 46 or less with the outbreak beaten means the alliances win; 55+ means the crisis wins')}
+      {res('pulse', `${w.crisis.infection}%`, 'infected', w.crisis.infection >= 20 ? 'bad' : '', 'World infection (strains you know about)', {
+        title: 'World infection',
+        summary: 'Population-weighted share of detected strains worldwide.',
+        gained: 'Grows inside countries and spreads via borders, regions, trade routes, and air hubs (slowed by Quarantine and Aid).',
+        used: 'Crisis wins globally at 35%+ (immediate Crisis end at 65%+); Coalition containment requires ≤10% or all strains cured.',
+      })}
+      {res('alert', w.crisis.index, 'crisis', crisisCls, 'Crisis index: 46 or less with the outbreak beaten means the alliances win; 55+ means the crisis wins', {
+        title: 'Crisis index',
+        summary: `Average regional pressure (${w.crisis.avgPressure}) + 4 × collapsed regions (${w.crisis.collapsed}).`,
+        gained: 'Rises with regional pressure and collapses; falls with Aid, Stabilise, and Infrastructure.',
+        used: '≤46 with outbreak beaten = Coalition win (+10 alliances / −4 networks); ≥55 = Crisis win (−10 alliances / +10 networks).',
+      })}
       {w.outbreak.columns.filter((n) => !w.outbreak.strains[n].hidden && w.outbreak.strains[n].detectedRound).map((n) => {
         const s = w.outbreak.strains[n];
         return (
-          <span key={n} className="res cure" title={`${s.name}: cure ${s.cured ? 'found' : `${Math.round(s.cure ?? 0)}%`}`}>
+          <span key={n} className={`res cure ${guideOn ? 'guided' : ''}`}
+            title={guideOn ? undefined : `${s.name}: cure ${s.cured ? 'found' : `${Math.round(s.cure ?? 0)}%`}`}
+            tabIndex={guideOn ? 0 : undefined}>
             <i style={{ background: STRAIN_COLOR[n] }} />
             {s.cured ? <b>cured</b> : <span className="mini-bar"><b style={{ width: `${s.cure}%` }} /></span>}
             <small>cure</small>
+            {guideOn && tip({
+              title: `${s.name} cure`,
+              summary: s.cured ? 'Cure discovered — rolling out region by region.' : `Progress ${Math.round(s.cure ?? 0)}% of 100% needed.`,
+              gained: 'Alliances run Cure research (1 CP, 2 F) once detected; wider spread speeds up research.',
+              used: 'At 100%, rollout spreads each cycle (Aid & Medical boost it; Disinformation & Variants fight back).',
+            })}
           </span>
         );
       })}

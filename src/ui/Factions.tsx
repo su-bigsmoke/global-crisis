@@ -1,6 +1,10 @@
 // Faction identity: emblems, readable names, leaders, and the faction cards that replace bare abbreviations.
+import { useState, type MouseEvent, type FocusEvent } from 'react';
 import type { OrgId, View } from './types';
-import { ORG, REGION, orgColor } from './data';
+import { COUNTRY, ORG, REGION, orgColor, regionInfection } from './data';
+import { TREATY_KINDS } from '../../shared/rules.js';
+
+const TREATY_LABELS = TREATY_KINDS as Record<string, { label: string }>;
 
 /** Readable short names used instead of three-letter abbreviations. */
 export const NICK: Record<string, string> = {
@@ -82,8 +86,120 @@ export function relationTo(view: View, org: string) {
   return { text: 'No treaty', tone: 'muted' };
 }
 
+function factionHoverIntel(view: View, org: OrgId) {
+  const w = view.world;
+  const me = view.you.org as OrgId | null;
+  const isSelf = org === me;
+  const isNet = ORG[org]?.kind === 'network';
+  const regions = w ? Object.values(w.regions) : [];
+
+  // 1. Diplomatic contracts & covered areas
+  const contracts: string[] = [];
+  if (me && !isSelf) {
+    for (const t of view.treaties ?? []) {
+      if (!['active', 'proposed'].includes(t.status)) continue;
+      if (!t.parties.includes(me) || !t.parties.includes(org)) continue;
+      const kindLabel = TREATY_LABELS[t.kind]?.label ?? t.kind;
+      const left = t.endRound != null ? `${t.endRound - view.round + 1}r left` : 'proposed';
+      const shared = regions
+        .filter((r) => (r.controlShare?.[me] ?? 0) >= 15 && (r.controlShare?.[org] ?? 0) >= 15)
+        .map((r) => REGION_NAME(r.id));
+      const protectedAreas = t.kind === 'non-aggression' && !isNet
+        ? regions.filter((r) => r.controller === org).map((r) => REGION_NAME(r.id))
+        : shared;
+      const areaNote = protectedAreas.length ? ` (${protectedAreas.slice(0, 3).join(', ')})` : '';
+      contracts.push(`${kindLabel} · ${t.visibility}, ${left}${areaNote}`);
+    }
+    const publicOthers = (w?.relations ?? []).filter((r) => (r.a === org || r.b === org) && r.a !== me && r.b !== me);
+    for (const r of publicOthers.slice(0, 2)) {
+      const other = r.a === org ? r.b : r.a;
+      contracts.push(`${r.kind === 'hostile' ? 'Hostile with' : `${TREATY_LABELS[r.kind]?.label ?? r.kind} w/`} ${nick(other)}`);
+    }
+  } else if (me) {
+    for (const t of view.treaties ?? []) {
+      if (t.status !== 'active' || !t.parties.includes(me)) continue;
+      const other = t.parties.find((p) => p !== me)!;
+      contracts.push(`${TREATY_LABELS[t.kind]?.label ?? t.kind} with ${nick(other)} (${t.visibility})`);
+    }
+  }
+
+  // 2. Contested areas
+  const contested: string[] = [];
+  if (w && !isNet) {
+    const overlap = regions.filter((r) => (r.controlShare?.[org] ?? 0) >= 15 && (isSelf ? r.contested : (me && (r.controlShare?.[me] ?? 0) >= 15 && (r.contested || r.controller === org || r.controller === me))));
+    for (const r of overlap.slice(0, 3)) {
+      const share = Math.round(r.controlShare?.[org] ?? 0);
+      contested.push(`${REGION_NAME(r.id)} (${share}%)`);
+    }
+    if (!isSelf && me && ORG[me]?.kind === 'alliance') {
+      const cc = Object.entries(w.alignment)
+        .filter(([, a]) => a.contested && a.between?.includes(org) && a.between?.includes(me))
+        .slice(0, 3)
+        .map(([id]) => COUNTRY[id]?.name ?? id);
+      if (cc.length) contested.push(`Countries: ${cc.join(', ')}`);
+    }
+  } else if (w && isNet) {
+    const spotted = regions.filter((r) => (r.cells?.[org] ?? 0) > 0);
+    for (const r of spotted.slice(0, 3)) contested.push(`${REGION_NAME(r.id)} (${r.cells?.[org]} cell${(r.cells?.[org] ?? 0) > 1 ? 's' : ''})`);
+    for (const r of regions.filter((r) => r.puppet === org)) contested.push(`${REGION_NAME(r.id)} (puppet regime)`);
+    for (const tm of (view.teams ?? []).filter((t) => t.org === org)) {
+      const tag = tm.dest ? `agent → ${REGION_NAME(tm.dest)}` : `agent in ${REGION_NAME(tm.region)}`;
+      if (!contested.some((x) => x.startsWith(REGION_NAME(tm.region)))) contested.push(tag);
+    }
+  }
+
+  // 3. Areas to watch for
+  const watch: string[] = [];
+  if (w) {
+    const openFp = new Set((view.flashpoints ?? []).filter((f) => f.status === 'open').map((f) => f.region));
+    if (!isNet) {
+      const risk = regions
+        .filter((r) => (r.controller === org || (r.controlShare?.[org] ?? 0) >= 20)
+          && (r.collapsed || r.pressure >= 55 || r.stability <= 40 || openFp.has(r.id) || !!r.puppet))
+        .sort((a, b) => (b.pressure - b.stability) - (a.pressure - a.stability));
+      for (const r of risk.slice(0, 3)) {
+        const flags = [
+          r.collapsed ? 'collapsed' : null,
+          r.puppet ? `puppet (${nick(r.puppet)})` : null,
+          openFp.has(r.id) ? 'flashpoint' : null,
+          !r.collapsed && r.pressure >= 55 ? `pressure ${r.pressure}` : null,
+          !r.collapsed && r.stability <= 40 ? `stability ${r.stability}` : null,
+        ].filter(Boolean);
+        watch.push(`${REGION_NAME(r.id)}: ${flags.join(', ')}`);
+      }
+      if (!watch.length) {
+        const topHeld = regions.filter((r) => r.controller === org).sort((a, b) => b.value - a.value)[0];
+        if (topHeld) watch.push(`Key stronghold: ${REGION_NAME(topHeld.id)} (★${topHeld.value}, stab ${topHeld.stability})`);
+      }
+    } else {
+      const st = w.outbreak.strains[org];
+      const strainIdx = w.outbreak.columns.indexOf(org);
+      const hot = regions
+        .filter((r) => r.puppet === org || (r.cells?.[org] ?? 0) >= 2 || r.stability < 50 || r.collapsed || openFp.has(r.id)
+          || (st && !st.hidden && strainIdx >= 0 && regionInfection(w.outbreak, r.id, strainIdx) >= 15))
+        .sort((a, b) => (b.pressure - b.stability) - (a.pressure - a.stability));
+      for (const r of hot.slice(0, 3)) {
+        const inf = st && !st.hidden && strainIdx >= 0 ? Math.round(regionInfection(w.outbreak, r.id, strainIdx)) : 0;
+        const notes = [
+          r.puppet === org ? 'puppet (counterintel/stab 70 topples)' : null,
+          inf >= 15 ? `${inf}% infected` : null,
+          r.collapsed ? 'collapsed' : r.stability < 50 ? `unstable (${r.stability})` : null,
+          openFp.has(r.id) ? 'flashpoint' : null,
+        ].filter(Boolean);
+        if (notes.length) watch.push(`${REGION_NAME(r.id)}: ${notes.join(', ')}`);
+      }
+      if (st && !st.hidden) {
+        watch.push(`${st.name}: ${st.cured ? 'cured (watch variants/rollout)' : `${Math.round(st.cure ?? 0)}% cure · ${st.countries ?? 0} countries`}`);
+      }
+    }
+  }
+
+  return { relation: relationTo(view, org), contracts, contested, watch, isSelf, isNet };
+}
+
 /** Faction standings: emblem, name, leader, score and rank, ranked. */
-export function FactionStandings({ view, onOpen }: { view: View; onOpen: (o: OrgId) => void }) {
+export function FactionStandings({ view, onOpen, guideOn = false }: { view: View; onOpen: (o: OrgId) => void; guideOn?: boolean }) {
+  const [hovered, setHovered] = useState<{ org: OrgId; top: number; left: number } | null>(null);
   const race = view.standing?.race;
   if (!race?.length) return null;
   const top = Math.max(1, ...race.map((r) => r.score));
@@ -91,8 +207,14 @@ export function FactionStandings({ view, onOpen }: { view: View; onOpen: (o: Org
   const leader = race[0];
   const second = race[1];
   const gap = me && leader ? Math.round((leader.score - me.score) * 10) / 10 : null;
+  const showTip = (org: OrgId, el: HTMLElement) => {
+    if (!guideOn) return;
+    const rect = el.getBoundingClientRect();
+    setHovered({ org, left: rect.right + 10, top: Math.max(64, Math.min(rect.top - 8, window.innerHeight - 300)) });
+  };
+  const intel = guideOn && hovered ? factionHoverIntel(view, hovered.org) : null;
   return (
-    <section className="standings" aria-label="Faction standings" data-guide="race">
+    <section className="standings" aria-label="Faction standings" data-guide="race" onMouseLeave={() => setHovered(null)}>
       <div className="race-head">
         <span className="eyebrow">Standings</span>
         <span className="race-gap">
@@ -105,7 +227,11 @@ export function FactionStandings({ view, onOpen }: { view: View; onOpen: (o: Org
         const isNet = ORG[r.org]?.kind === 'network';
         return (
           <button key={r.org} className={`standing-row ${r.me ? 'me' : ''} ${i === 0 ? 'first' : ''}`} style={{ ['--c' as string]: orgColor(r.org) }}
-            onClick={() => onOpen(r.org)} title={`${ORG[r.org]?.name}: open the faction card`}>
+            onClick={() => onOpen(r.org)}
+            onMouseEnter={(e: MouseEvent<HTMLButtonElement>) => showTip(r.org, e.currentTarget)}
+            onFocus={(e: FocusEvent<HTMLButtonElement>) => showTip(r.org, e.currentTarget)}
+            onBlur={() => setHovered(null)}
+            title={guideOn ? undefined : `${ORG[r.org]?.name}: open the faction card`}>
             <span className="standing-emblem"><Emblem org={r.org} size={26} ring={r.me} /><i>{i + 1}</i></span>
             <span className="standing-name">
               <b>{nick(r.org)}{r.me ? <em> · you</em> : null}</b>
@@ -116,6 +242,30 @@ export function FactionStandings({ view, onOpen }: { view: View; onOpen: (o: Org
           </button>
         );
       })}
+      {guideOn && hovered && intel && (
+        <div className="standing-tip" role="tooltip" style={{ top: hovered.top, left: hovered.left, ['--c' as string]: orgColor(hovered.org) }}>
+          <header>
+            <Emblem org={hovered.org} size={24} />
+            <div>
+              <b>{nick(hovered.org)}</b>
+              <small>{intel.isSelf ? 'Your faction' : intel.relation ? `${intel.relation.text} · ` : ''}{ORG[hovered.org]?.tagline}</small>
+            </div>
+          </header>
+          <div className="standing-tip-sec">
+            <em>Diplomatic contracts</em>
+            {intel.contracts.length ? intel.contracts.map((x, idx) => <p key={idx}>{x}</p>) : <p className="muted">No active contracts or hostilities.</p>}
+          </div>
+          <div className="standing-tip-sec">
+            <em>{intel.isNet ? 'Spotted presence' : 'Areas contested'}</em>
+            {intel.contested.length ? intel.contested.map((x, idx) => <p key={idx}>{x}</p>) : <p className="muted">{intel.isNet ? 'No cells or agents spotted (raise intel to 50+).' : 'No contested overlap right now.'}</p>}
+          </div>
+          <div className="standing-tip-sec">
+            <em>Areas to watch</em>
+            {intel.watch.length ? intel.watch.map((x, idx) => <p key={idx}>{x}</p>) : <p className="muted">No urgent flashpoints or unstable spots visible.</p>}
+          </div>
+          <small className="muted">Click to open full faction card</small>
+        </div>
+      )}
     </section>
   );
 }
