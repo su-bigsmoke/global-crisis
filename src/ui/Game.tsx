@@ -8,7 +8,7 @@ import { SituationPanel, DiplomacyPanel, IntelligencePanel, OperationsPanel, Obj
 import { Outcome } from './Outcome';
 import { Briefing, GuidePanel, RoundRecap, useGuide } from './Guide';
 import { ROUNDS, STRAIN_COLORS, EPOCHS, CEASEFIRE_CYCLES } from '../../shared/rules.js';
-import { cpNow, cycleLeft, fmt, gameNow, nextCpIn, opProgress, opSecondsLeft, useNow } from './clock';
+import { cpNow, cycleLeft, fmt, gameNow, nextCpIn, opProgress, opSecondsLeft, teamCurrentRegion, teamPosition, useNow } from './clock';
 import { ACTION_DEFS, targetName, teamGlyph } from './live';
 import type { Team } from './types';
 import { HeadlineBar, WorldEventCard } from './News';
@@ -161,11 +161,22 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
     operations: idle,
     outbreak: evolvable,
   };
+  const toggleDeploy = useCallback((t: Team) => {
+    if (view.phase !== 'live' || view.paused) return;
+    setDeploy((d) => (d?.id === t.id ? null : t));
+  }, [view.phase, view.paused]);
+
+  const panToTeam = useCallback((region: string) => {
+    focusRegion(region);
+    const seen = (guide.state.seen as Record<string, boolean>) || {};
+    if (!seen.locate) guide.update({ seen: { ...seen, locate: true } });
+  }, [focusRegion, guide]);
+
   const renderSection = (t: Tab) => (
     t === 'outbreak' ? <OutbreakPanel view={view} act={act} focusRegion={(id) => focusRegion(id)} />
       : t === 'diplomacy' ? <DiplomacyPanel view={view} act={act} />
         : t === 'intelligence' ? <IntelligencePanel view={view} focusRegion={focusRegion} />
-          : t === 'operations' ? <OperationsPanel view={view} act={act} />
+          : t === 'operations' ? <OperationsPanel view={view} act={act} focusRegion={panToTeam} deploy={deploy} onDeploy={toggleDeploy} />
             : t === 'objectives' ? <ObjectivesPanel view={view} />
             : t === 'factions' ? <FactionsPanel view={view} focus={factionFocus} onFocusRegion={focusRegion} />
               : <SituationPanel view={view} selection={selection} act={act} onSelect={select} focusRegion={focusRegion} />
@@ -268,6 +279,7 @@ export function Game({ view, geo, act, leave }: { view: View; geo: WorldGeo | nu
         <main className={`map-column ${shake ? 'shake' : ''}`}>
           <WorldMap geo={geo} view={view} layer={layer} selection={selection} onSelect={select} focus={focus}
             deploy={deploy} onTeam={(t) => { if (t.mine && view.phase === 'live') setDeploy((d) => (d?.id === t.id ? null : t)); else focusRegion(t.region); }} />
+          <TeamStrip view={view} deploy={deploy} onPan={panToTeam} onDeploy={toggleDeploy} />
           <FlashpointStack view={view} onGo={(id) => { focusRegion(id); setShowRight(true); }} />
           {deploy && <div className="deploy-hint"><b className="team-glyph" style={{ background: org?.color }}>{teamGlyph(deploy)}</b>
             Click a region to send your {deploy.label.toLowerCase()} · <button className="ghost small" onClick={() => setDeploy(null)}>Cancel (Esc)</button></div>}
@@ -404,6 +416,42 @@ function OpsDock({ view, act }: { view: View; act: Act }) {
             <span><b>{ACTION_DEFS[o.action]?.label}</b><small>{targetName(view, o)} · {view.clock?.frozenAt ? 'frozen' : `${opSecondsLeft(view, o, now)}s`}</small></span>
             {o.playerId === view.you.id && <button className="x" aria-label="Cancel operation" onClick={() => act('cancelOrder', { id: o.id })}><Icon name="x" size={11} /></button>}
           </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Compact HUD strip of your field teams / agents on the map: click to pan, or click Move to deploy. */
+function TeamStrip({ view, deploy, onPan, onDeploy }: {
+  view: View; deploy: Team | null; onPan: (region: string) => void; onDeploy: (t: Team) => void;
+}) {
+  const now = useNow(500);
+  const myTeams = (view.teams ?? []).filter((t) => t.mine);
+  if (!myTeams.length || view.phase === 'lobby' || view.phase === 'finished') return null;
+  const live = view.phase === 'live' && !view.paused;
+  const isNet = ORG[view.you.org!]?.kind === 'network';
+  return (
+    <div className="team-strip" data-guide="team-strip" role="region" aria-label={isNet ? 'Your field agents' : 'Your field teams'}>
+      {myTeams.map((t, i) => {
+        const pos = teamPosition(view, t, now);
+        const cur = teamCurrentRegion(view, t, now);
+        const picked = deploy?.id === t.id;
+        const shortLabel = isNet ? `Agent ${i + 1}` : t.label.replace(' team', '');
+        const loc = t.dest ? `→ ${REGION[t.dest].name} (${pos.eta}s)` : REGION[t.region].name;
+        return (
+          <div key={t.id} className={`team-pill ${t.dest ? 'moving' : ''} ${picked ? 'picked' : ''}`}>
+            <button type="button" className="team-pill-go" onClick={() => onPan(cur)}
+              title={`${t.label} · ${loc} — click to pan map`}>
+              <b className="team-glyph" style={{ background: orgColor(t.org) }}>{teamGlyph(t)}</b>
+              <span><b>{shortLabel}</b><small>{loc}</small></span>
+            </button>
+            <button type="button" className="team-pill-move" disabled={!live} onClick={() => onDeploy(t)}
+              aria-label={picked ? `Cancel moving ${t.label}` : `Move ${t.label}`}
+              title={picked ? 'Cancel move (Esc)' : `Send ${t.label.toLowerCase()} to a region`}>
+              <Icon name={picked ? 'x' : 'send'} size={12} />
+            </button>
+          </div>
         );
       })}
     </div>

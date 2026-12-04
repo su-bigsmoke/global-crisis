@@ -81,4 +81,10 @@ export function teamPosition(view: View | null, team: Team, now = serverNow()) {
   return { from: team.path[i], to: team.path[i + 1], t: u - i, moving: true, eta: Math.max(0, Math.ceil((team.arriveAt - t) / 1000)) };
 }
 
+/** Region the team is currently in (nearest hop while travelling). */
+export function teamCurrentRegion(view: View | null, team: Team, now = serverNow()) {
+  const pos = teamPosition(view, team, now);
+  return pos.moving ? (pos.t < 0.5 ? pos.from : pos.to) : team.region;
+}
+
 export const fmt = (secs: number | null) => (secs == null ? '--:--' : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`);

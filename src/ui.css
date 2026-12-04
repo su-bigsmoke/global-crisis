@@ -475,9 +475,35 @@ p { line-height: 1.5; }
 
 .team-glyph { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: #0b1320; font: 800 11px var(--mono); flex: none; }
 .team-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
-.team-row > div { flex: 1; min-width: 0; }
+.team-row > div:not(.team-actions) { flex: 1; min-width: 0; }
 .team-row b { font-size: 13px; } .team-row small { display: block; color: var(--muted); font-size: 11px; }
 .team-row.wanted { background: linear-gradient(90deg, #2a1f0b, transparent); border-radius: 6px; padding-left: 6px; }
+.team-row.picked { background: color-mix(in srgb, var(--org) 14%, transparent); border-radius: 6px; padding-left: 6px; padding-right: 4px; }
+.team-locate { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; background: transparent; border: 0; padding: 3px 5px; margin: -3px -5px; border-radius: 6px; text-align: left; }
+.team-locate:not(:disabled):hover { background: #ffffff0e; }
+.team-locate:disabled { cursor: default; opacity: 1; }
+.team-locate > span { flex: 1; min-width: 0; }
+.team-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+
+/* compact teams / agents strip on the map */
+.team-strip { position: absolute; right: 12px; bottom: 58px; z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; max-width: 230px; pointer-events: none; }
+.main-grid.right-closed .team-strip { right: 30px; }
+.team-pill { pointer-events: auto; display: inline-flex; align-items: stretch; border-radius: 18px; border: 1px solid var(--line2); background: #0a1422e8; backdrop-filter: blur(6px); overflow: hidden; box-shadow: 0 4px 14px #0007; transition: border-color .12s, box-shadow .12s; }
+.team-pill:hover { border-color: color-mix(in srgb, var(--org) 70%, var(--line2)); }
+.team-pill.moving { border-color: color-mix(in srgb, var(--org) 45%, var(--line2)); }
+.team-pill.picked { border-color: var(--org); box-shadow: 0 0 12px color-mix(in srgb, var(--org) 45%, transparent); background: color-mix(in srgb, var(--org) 18%, #0a1422); }
+.team-pill-go { display: inline-flex; align-items: center; gap: 6px; background: transparent; border: 0; padding: 4px 8px 4px 5px; text-align: left; min-width: 0; }
+.team-pill-go:hover { background: #ffffff0a; }
+.team-pill-go span { display: flex; flex-direction: column; line-height: 1.1; min-width: 0; }
+.team-pill-go b { font-size: 11px; white-space: nowrap; }
+.team-pill-go small { font: 10px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
+.team-pill-move { background: #142236; border: 0; border-left: 1px solid var(--line2); color: #cfe0f5; width: 26px; display: grid; place-items: center; flex: none; }
+.team-pill-move:hover:not(:disabled) { background: #1d3150; color: #fff; }
+.team-pill.picked .team-pill-move { background: var(--org); color: #08101a; }
+@media (max-width: 960px) {
+  .team-strip { top: 48px; right: 54px; bottom: auto; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 64px); }
+  .team-pill-go small { max-width: 92px; }
+}
 
 .flash-card { display: flex; gap: 8px; align-items: flex-start; border: 1px solid #7a5a1d; background: #20180b; color: #ffd796; border-radius: 8px; padding: 8px; margin: 8px 0; animation: flashin .4s ease; }
 .flash-card b { display: block; font-size: 13px; } .flash-card small { color: #e9c78a; font-size: 11px; }
